@@ -23,6 +23,7 @@ const PROJECTILE_STYLE = {
   heart: { kind: 'heart', color: '#fb7185', glow: '#fda4af' },
   bicycle: { kind: 'bicycle', color: '#facc15', glow: '#f59e0b' },
   notif: { kind: 'notif', color: '#dc2626', glow: '#facc15' },
+  lunch: { kind: 'lunch', color: '#f97316', glow: '#fde68a' },
 };
 
 function load(src) {
@@ -199,6 +200,11 @@ export class GameRenderer {
       this.fx.spawn('burst', ev.x, ev.y, 1, { kind, count: 8, colors: [T.primary, T.secondary, T.core] });
       if (ev.style === 'laps') this.speedlines = 6;
       this.sfx.play(ev.style === 'laps' ? 'whoosh' : 'slash');
+    } else if (ev.fx === 'frond') {
+      this.fx.spawn('frond', ev.x, ev.y, 1, {});
+      this.fx.spawn('burst', ev.x, ev.y - 80, 1, { kind: 'ember', count: 10, colors: ['#f97316', '#facc15', '#ef4444'] });
+      if (ev.i % 3 === 0) this.fx.spawn('burst', ev.x, ev.y - 140, 1, { kind: 'note', count: 4, colors: ['#ffffff', '#fde68a'] });
+      this.sfx.play(ev.i % 2 ? 'explosion' : 'whoosh');
     } else if (ev.fx === 'spear') {
       this.fx.spawn('spear', ev.x, ev.y, 1, {});
       if (ev.i % 2 === 0) this.fx.spawn('burst', ev.x, ev.y - 60, 1, { kind: 'chat', count: 5, colors: ['#ffffff', '#fde68a'] });
@@ -405,6 +411,26 @@ export class GameRenderer {
       ctx.textBaseline = 'middle';
       ctx.scale(-1, 1);
       ctx.fillText('🚲', 0, 0);
+    } else if (p.kind === 'lunch') {
+      // Nasi kotak: rice, egg and veggies in a lunch box
+      ctx.rotate(Math.sin(this.frame * 0.3) * 0.2);
+      const w = p.radius * 1.6;
+      const h = p.radius * 1.1;
+      ctx.fillStyle = '#92400e';
+      ctx.strokeStyle = '#1c0a00';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-w / 2, -h / 2, w, h, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fffbeb';
+      ctx.fillRect(-w / 2 + 5, -h / 2 + 5, w * 0.5, h - 10);
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(w * 0.18, -h * 0.12, h * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(w * 0.05, h * 0.08, w * 0.35, h * 0.22);
     } else if (p.kind === 'notif') {
       // Glowing phone notification card ("mediashare")
       ctx.scale(dir, 1);

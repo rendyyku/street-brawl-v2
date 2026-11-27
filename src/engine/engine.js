@@ -689,7 +689,14 @@ export class Engine {
     const style = u.style;
     const SL = 52; // slashes/attacks phase length
     if (t < SL) {
-      if (style === 'legion') {
+      if (style === 'inferno') {
+        // Burning palm fronds rain down on the opponent
+        if (t % 6 === 0) {
+          this.emit('fx', { fx: 'frond', i: t / 6, x: opp.x + (((t / 6) % 3) - 1) * 45, y: GROUND - 60, slot: f.slot });
+          f.ultPose = (t / 6) % 2 ? 'powerup' : 'taunt';
+        }
+        if (t % 6 === 5) this.ultHit(f, opp, 2, 15, { stop: 2 });
+      } else if (style === 'legion') {
         // Rain of legion spears: one volley every 6 frames
         if (t % 6 === 0) {
           this.emit('fx', { fx: 'spear', i: t / 6, x: opp.x + (((t / 6) % 3) - 1) * 40, y: GROUND - 70, slot: f.slot });

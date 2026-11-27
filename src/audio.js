@@ -128,6 +128,11 @@ export class Sfx {
       [0, 0.14, 0.28].forEach((d) => this.tone(1240, 900, 0.1, 'square', 0.12, d));
       this.tone(98, 196, 0.8, 'sawtooth', 0.16, 0.42);
       this.tone(147, 294, 0.8, 'sawtooth', 0.1, 0.42);
+    } else if (id === 'owo') {
+      // Upbeat "joget" dance riff over a fire roar
+      [392, 523, 659, 523, 784, 659, 880].forEach((f, i) => this.tone(f, f, 0.1, 'square', 0.1, i * 0.08));
+      [0, 0.16, 0.32, 0.48].forEach((d) => this.tone(90, 50, 0.12, 'sine', 0.2, d));
+      this.tone(60, 30, 0.9, 'sawtooth', 0.12, 0.6);
     } else if (id === 'reza') {
       // War horn + legion drums
       this.tone(110, 110, 0.9, 'sawtooth', 0.14, 0);

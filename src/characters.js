@@ -93,4 +93,22 @@ FIGHTERS.reza = {
   ultStyle: 'legion',
 };
 
-export const FIGHTER_ORDER = ['rendy', 'nadia', 'owi', 'ganjar', 'reza'];
+FIGHTERS.owo = {
+  id: 'owo',
+  name: 'OWO',
+  title: 'Jenderal Gemoy',
+  theme: {
+    primary: '#f97316',
+    secondary: '#facc15',
+    core: '#fff7ed',
+    dark: '#140500',
+    particle: 'note',
+    slashColors: ['#f97316', '#ef4444'],
+  },
+  move: { dashSpeed: 12, gravity: 1.08, jump: -17.5, approach: 'stomp' },
+  rushName: 'OKE GAS RUSH',
+  ultName: 'SAWIT INFERNO',
+  ultStyle: 'inferno',
+};
+
+export const FIGHTER_ORDER = ['rendy', 'nadia', 'owi', 'ganjar', 'reza', 'owo'];

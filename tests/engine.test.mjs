@@ -108,7 +108,7 @@ test('ULTI 1 needs 50 meter and lands a multi-hit rush ending in a launch', () =
 });
 
 test('ULTI 2 freezes the opponent, plays the cinematic and deals heavy damage', () => {
-  for (const id of ['rendy', 'nadia', 'owi', 'ganjar', 'reza']) {
+  for (const id of ['rendy', 'nadia', 'owi', 'ganjar', 'reza', 'owo']) {
     const e = fight(id, 'nadia');
     close(e, 200);
     e.fighters[0].meter = MAX_METER;

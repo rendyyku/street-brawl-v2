@@ -178,6 +178,24 @@ export const FIGHTER_MOVES = {
     },
     u2: { name: 'PUTUSAN RONGAWI', style: 'legion' },
   },
+  owo: {
+    sp: {
+      name: 'MAKAN SIANG GRATIS', pose: [[0, 'charge'], [12, 'blast']], startup: 14, active: 2, recovery: 18,
+      projectile: { kind: 'lunch', speed: 9, y: -105, damage: 70, hitstun: 22, blockstun: 12, pushback: 10, radius: 34 }, meter: 8,
+    },
+    spF: {
+      name: 'JOGET GEMOY', pose: [[0, 'grab'], [12, 'throw']], startup: 14, active: 6, recovery: 14, invuln: 12,
+      hitbox: { x: 0, y: -140, w: 110, h: 130 }, damage: 64, hitstun: 24, blockstun: 12, pushback: 10, hitstop: 8,
+      level: 'mid', launch: [4, -13], lunge: { vx: 6, from: 10, to: 16 }, cancel: ['u1', 'u2'], meter: 9, smear: 5, fx: 'joget',
+    },
+    u1: {
+      name: 'OKE GAS RUSH', pose: [[0, 'dash'], [6, 'rush'], [10, 'hp'], [14, 'rush'], [18, 'hp'], [24, 'launcher']],
+      startup: 6, active: 28, recovery: 16, cost: ULTI1_COST, invuln: 8,
+      hitbox: { x: 10, y: -140, w: 115, h: 125 }, damage: 20, hitstun: 22, blockstun: 9, pushback: 2, hitstop: 3,
+      level: 'mid', multi: { count: 8, interval: 3 }, lunge: { vx: 13, from: 0, to: 8 }, finisher: { launch: [5, -14] }, smear: 5,
+    },
+    u2: { name: 'SAWIT INFERNO', style: 'inferno' },
+  },
 };
 
 /** Movement feel per fighter. */
@@ -186,6 +204,7 @@ export const FIGHTER_STATS = {
   nadia: { hp: 980, walk: 4.9, back: 4.2, dash: 12, gravity: 0.82, jump: -19, power: 1.06 },
   owi: { hp: 1080, walk: 3.6, back: 3.0, dash: 9, gravity: 1.12, jump: -17.5, power: 1.07 },
   ganjar: { hp: 960, walk: 5.8, back: 4.6, dash: 18, gravity: 1.0, jump: -19, power: 1.0 },
+  owo: { hp: 1040, walk: 4.0, back: 3.3, dash: 12, gravity: 0.98, jump: -17.5, power: 1.02 },
   reza: { hp: 1000, walk: 4.2, back: 3.4, dash: 11, gravity: 1.05, jump: -18, power: 0.98 },
 };
 

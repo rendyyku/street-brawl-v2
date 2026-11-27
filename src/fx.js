@@ -26,6 +26,18 @@ export function drawThemed(ctx, kind, r, color, token) {
     ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(-r * 0.3, -r * 0.1, r * 0.6, r * 0.2);
+  } else if (kind === 'note') {
+    // Music note (joget / "Oke Gas")
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.3, r * 0.5, r * 0.45, r * 0.32, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(r * 0.08, -r * 0.9, r * 0.16, r * 1.4);
+    ctx.fillRect(r * 0.08, -r * 0.9, r * 0.6, r * 0.18);
+  } else if (kind === 'ember') {
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.45, 0, Math.PI * 2);
+    ctx.fill();
   } else if (kind === 'chat') {
     // Speech bubble (the "Ragnamok" chat army)
     ctx.beginPath();
@@ -141,6 +153,9 @@ export class FxLayer {
         }
         break;
       }
+      case 'frond':
+        this.items.push({ type: 'frond', x: x - 140 + Math.random() * 60, y: y - 560, vx: 4, vy: 18, ty: y, life: 46, max: 46, landed: false, rot: Math.random() * 6 });
+        break;
       case 'spear':
         this.items.push({ type: 'spear', x: x + 160, y: y - 560, vx: -6, vy: 22, ty: y, life: 40, max: 40, landed: false });
         break;
@@ -158,7 +173,19 @@ export class FxLayer {
   update() {
     for (const it of this.items) {
       it.life -= 1;
-      if (it.type === 'spear') {
+      if (it.type === 'frond') {
+        if (!it.landed) {
+          it.x += it.vx;
+          it.y += it.vy;
+          it.rot += 0.12;
+          if (it.y >= it.ty) {
+            it.y = it.ty;
+            it.landed = true;
+            this.shake = Math.max(this.shake, 7);
+            this.spawn('burst', it.x, it.ty, 1, { kind: 'ember', count: 12, up: true, colors: ['#f97316', '#facc15', '#ef4444'] });
+          }
+        }
+      } else if (it.type === 'spear') {
         if (!it.landed) {
           it.x += it.vx;
           it.y += it.vy;
@@ -302,6 +329,34 @@ export class FxLayer {
           ctx.translate(it.x, it.y);
           ctx.rotate(it.rot);
           drawThemed(ctx, it.kind, it.r, it.color, it.token);
+          break;
+        }
+        case 'frond': {
+          // Burning palm frond: leaf shape trailing flames
+          ctx.globalAlpha = Math.min(1, t * 3);
+          ctx.translate(it.x, it.y);
+          ctx.rotate(it.rot);
+          const fl = ctx.createRadialGradient(0, 0, 4, 0, 0, 70);
+          fl.addColorStop(0, 'rgba(254,240,138,0.9)');
+          fl.addColorStop(0.4, 'rgba(249,115,22,0.7)');
+          fl.addColorStop(1, 'rgba(239,68,68,0)');
+          ctx.fillStyle = fl;
+          ctx.beginPath();
+          ctx.arc(0, 0, 70, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#3f2a14';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(-60, 0);
+          ctx.lineTo(60, 0);
+          ctx.stroke();
+          ctx.fillStyle = '#365314';
+          for (let k = -50; k <= 50; k += 14) {
+            ctx.beginPath();
+            ctx.ellipse(k, -12, 6, 16, 0.5, 0, Math.PI * 2);
+            ctx.ellipse(k, 12, 6, 16, -0.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
           break;
         }
         case 'spear': {
