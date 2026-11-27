@@ -3,7 +3,7 @@
 // and new modules. Run after changing anything in src/:  node tools/stamp.mjs   (--check = verify only)
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,6 +24,11 @@ export function stamp(write = true) {
   const files = modules();
   const hash = createHash('sha1');
   for (const f of files) hash.update(f).update(read(f));
+  // Audio is fetched with the same stamp (see src/audio.js), so replaced files must bump it too
+  for (const n of readdirSync(join(root, 'assets/audio'), { recursive: true }).map(String).sort()) {
+    const st = statSync(join(root, 'assets/audio', n));
+    if (st.isFile() && n.endsWith('.mp3')) hash.update(n.split(sep).join('/')).update(String(st.size));
+  }
   const v = hash.digest('hex').slice(0, 8);
   const map = JSON.stringify({ imports: Object.fromEntries(files.map((f) => [`./${f}`, `./${f}?v=${v}`])) });
   const stale = [];

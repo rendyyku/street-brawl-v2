@@ -10,7 +10,7 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
     <title>Street Brawl v2</title>
-    <script type="importmap">{"imports":{"./src/audio.js":"./src/audio.js?v=8b30fbe6","./src/characters.js":"./src/characters.js?v=8b30fbe6","./src/demo.js":"./src/demo.js?v=8b30fbe6","./src/engine/data.js":"./src/engine/data.js?v=8b30fbe6","./src/engine/engine.js":"./src/engine/engine.js?v=8b30fbe6","./src/fx.js":"./src/fx.js?v=8b30fbe6","./src/game/ai.js":"./src/game/ai.js?v=8b30fbe6","./src/game/input.js":"./src/game/input.js?v=8b30fbe6","./src/game/main.js":"./src/game/main.js?v=8b30fbe6","./src/game/render.js":"./src/game/render.js?v=8b30fbe6","./src/scripts.js":"./src/scripts.js?v=8b30fbe6"}}</script>
+    <script type="importmap">{"imports":{"./src/audio.js":"./src/audio.js?v=4fac21b9","./src/characters.js":"./src/characters.js?v=4fac21b9","./src/demo.js":"./src/demo.js?v=4fac21b9","./src/engine/data.js":"./src/engine/data.js?v=4fac21b9","./src/engine/engine.js":"./src/engine/engine.js?v=4fac21b9","./src/fx.js":"./src/fx.js?v=4fac21b9","./src/game/ai.js":"./src/game/ai.js?v=4fac21b9","./src/game/input.js":"./src/game/input.js?v=4fac21b9","./src/game/main.js":"./src/game/main.js?v=4fac21b9","./src/game/render.js":"./src/game/render.js?v=4fac21b9","./src/scripts.js":"./src/scripts.js?v=4fac21b9"}}</script>
     <style>
       :root { color-scheme: dark; --bg: #07060f; --panel: #141127; --line: #2e2852; --text: #e2e8f0; --muted: #94a3b8; --gold: #facc15; }
       * { box-sizing: border-box; touch-action: manipulation; }
@@ -43,7 +43,7 @@
       .chip { padding: 8px 12px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--text); font-weight: 800; font-size: 13px; }
       .chip.on { background: var(--gold); color: #111; border-color: var(--gold); }
       #screen-battle { padding: 0; gap: 0; justify-content: flex-start; touch-action: none; }
-      .arena { position: relative; width: min(100vw, calc((100vh - 170px) * 16 / 9)); max-width: 1280px; }
+      .arena { position: relative; width: min(100vw, calc((100vh - 170px) * var(--ar, 1.7778))); max-width: 1280px; }
       #game { width: 100%; height: auto; display: block; background: #000; }
       .topbar { position: absolute; top: 6px; left: 50%; transform: translateX(-50%) translateY(56px); display: flex; gap: 6px; }
       .topbar button { padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: rgba(10,8,22,0.8); color: var(--text); font-weight: 800; font-size: 11px; }
@@ -98,7 +98,7 @@
       /* Phone landscape: full-height arena, touch controls float over it */
       @media (hover: none) and (orientation: landscape) and (max-height: 540px) {
         #screen-battle { justify-content: center; }
-        .arena { width: min(100vw, 100vh * 16 / 9); width: min(100vw, 100dvh * 16 / 9); }
+        .arena { width: min(100vw, 100vh * var(--ar, 1.7778)); width: min(100vw, 100dvh * var(--ar, 1.7778)); max-width: none; }
         .controls {
           position: fixed; left: 0; right: 0; bottom: 0; max-width: none;
           pointer-events: none; padding: 0 calc(14px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
@@ -183,6 +183,6 @@
 
     <div id="rotate"><div class="phone"></div><b>PUTAR HP KE LANDSCAPE</b><span class="tip">Game ini hanya bisa dimainkan dalam posisi mendatar</span></div>
 
-    <script type="module" src="src/game/main.js?v=8b30fbe6"></script>
+    <script type="module" src="src/game/main.js?v=4fac21b9"></script>
   </body>
 </html>

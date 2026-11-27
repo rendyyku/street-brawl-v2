@@ -16,19 +16,29 @@
 
 ## Voice lines (`voice/`) — NOT CC0
 
-Short meme clips (trimmed, mono, normalized) from user uploads on [myinstants.com](https://www.myinstants.com/). They are
-recordings of public figures / streamers with no stated license; used as parody. Remove on request.
+Short meme clips (trimmed, mono, normalized; cut list in `.work/build_voice.py`). They are recordings of public
+figures / streamers with no stated license, used as parody. Remove on request.
 
-| File | Source |
-| --- | --- |
-| `voice/owi_ult.mp3` | [jokowi saya akan lawan](https://www.myinstants.com/en/instant/jokowi-saya-akan-lawan-23091/) |
-| `voice/owi_win.mp3` | [Jokowi - Saya Masih Sanggup](https://www.myinstants.com/en/instant/jokowi-saya-masih-sanggup-82789/) |
-| `voice/owi_ko.mp3` | [jokowi kaget](https://www.myinstants.com/en/instant/jokowi-kaget-2947/) |
-| `voice/ganjar_ult.mp3` | [Wong Saya Suka Kok](https://www.myinstants.com/en/instant/wong-saya-suka-kok-80420/) |
-| `voice/ganjar_ko.mp3` | [Waduh waduh ganjar](https://www.myinstants.com/en/instant/waduh-waduh-ganjar-60333/) (first 2.5 s) |
-| `voice/owo_ult.mp3` | [Prabowo - Sodara sodara](https://www.myinstants.com/en/instant/prabowo-sodara-sodara-61956/) (first 3.5 s) |
-| `voice/owo_rush.mp3` | [prabowo - sorry ye](https://www.myinstants.com/en/instant/prabowo-sorry-ye-18732/) (first 3 s) |
-| `voice/owo_win.mp3` | [Prabowo_Emang Gue Pikirin](https://www.myinstants.com/en/instant/prabowo-emang-gue-pikirin-98396/) |
-| `voice/reza_ult.mp3` | [Gila Kamu Reza Auditore](https://www.myinstants.com/en/instant/gila-kamu-reza-auditore-86643/) |
-| `voice/reza_rush.mp3` | [pulen reza auditore](https://www.myinstants.com/en/instant/pulen-reza-auditore-2975/) (first 3 s) |
-| `voice/reza_win.mp3` | [is that real chat](https://www.myinstants.com/en/instant/is-that-real-chat-88778/) |
+Kinds: `intro` round-1 taunt, `sp` special, `rush` ULTI 1, `ult` ULTI 2 cut-in, `win` match won, `ko` round lost.
+
+| File | Line | Source |
+| --- | --- | --- |
+| `owi_intro` | "saya pun akan bekerja keras" | [Jokowi Mati matian](https://www.myinstants.com/en/instant/jokowi-mati-matian-45454/) |
+| `owi_sp` | "sudah tapi belum" | [Jokowi Sudah tapi belum](https://www.myinstants.com/en/instant/jokowi-sudah-tapi-belum-25483/) |
+| `owi_rush` | "kerja kerja kerja" | [kerja kerja kerja](https://www.myinstants.com/en/instant/kerja-kerja-kerja-37140/) |
+| `owi_ult` | "saya akan lawan" | [jokowi saya akan lawan](https://www.myinstants.com/en/instant/jokowi-saya-akan-lawan-23091/) |
+| `owi_win` | "saya masih sanggup" | [Jokowi - Saya Masih Sanggup](https://www.myinstants.com/en/instant/jokowi-saya-masih-sanggup-82789/) |
+| `owi_ko` | (gasp) | [jokowi kaget](https://www.myinstants.com/en/instant/jokowi-kaget-2947/) |
+| `ganjar_intro`, `ganjar_ko` | "waduh waduh waduh" | [Waduh waduh ganjar](https://www.myinstants.com/en/instant/waduh-waduh-ganjar-60333/) |
+| `ganjar_ult` | "untung saya di tengah" | same clip |
+| `owo_intro` | "hei, orang-orang pinter" | [hei orang orang pinter](https://www.myinstants.com/en/instant/hei-orang-orang-pinter-84636/) |
+| `owo_sp` | "kopi itu senjata rahasia saya" | [Prabowo - Kopi Itu Senjata Rahasia Saya](https://www.myinstants.com/en/instant/prabowo-kopi-itu-senjata-rahasia-saya-82084/) |
+| `owo_rush` | "oke gas, oke gas" | [oke gas](https://www.myinstants.com/en/instant/oke-gas-97615/) |
+| `owo_ult` | "sodara-sodara" | [Prabowo - Sodara sodara](https://www.myinstants.com/en/instant/prabowo-sodara-sodara-61956/) |
+| `owo_win` | "emang gue pikirin" | [Prabowo_Emang Gue Pikirin](https://www.myinstants.com/en/instant/prabowo-emang-gue-pikirin-98396/) |
+| `owo_ko` | "sorry ye" | [prabowo - sorry ye](https://www.myinstants.com/en/instant/prabowo-sorry-ye-18732/) |
+| `reza_sp` | "busyuk!" | [Busyukkkk reza auditore](https://www.myinstants.com/en/instant/busyukkkk-reza-auditore-14799/) |
+| `reza_rush` | donation alert | [Sound Donate Reza Auditore](https://www.myinstants.com/en/instant/sound-donate-reza-auditore-87183/) |
+| `reza_ult` | "gila, amor!" | [Gila Kamu Reza Auditore](https://www.myinstants.com/en/instant/gila-kamu-reza-auditore-86643/) |
+| `reza_win` | "is that real, chat?" | [is that real chat](https://www.myinstants.com/en/instant/is-that-real-chat-88778/) |
+| `timothy_*` (8 files) | "simple kan kalau mau jadi orang kaya", "gua kerja keras", "makanya karir lu di situ-situ aja", ... | Four short social-media videos of Timothy Ronald supplied by the repo owner |

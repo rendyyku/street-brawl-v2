@@ -3,6 +3,8 @@
  * and a synthesized signature stinger per fighter's ultimate.
  */
 const BASE = 'assets/audio/';
+// Same ?v= stamp as this module (tools/stamp.mjs), so replaced audio files are never served stale
+const VERSION = new URL(import.meta.url).search;
 
 const SAMPLES = {
   hit_light: ['sfx/hit_light.mp3'],
@@ -32,13 +34,19 @@ const SAMPLES = {
   ann_winner: ['announcer/winner.mp3'],
 };
 
-/** Meme voice lines per fighter (assets/audio/voice, see CREDITS.md): `<id>_<kind>.mp3`. */
+/**
+ * Meme voice lines per fighter (assets/audio/voice, see CREDITS.md). Kinds: intro (round 1 taunt),
+ * sp (special), rush (ULTI 1), ult (ULTI 2 cut-in), win (match won), ko (round lost).
+ * The number is how many variants exist: `<id>_<kind>.mp3`, `<id>_<kind>2.mp3`, ...
+ */
 const VOICES = {
-  owi: ['ult', 'win', 'ko'],
-  ganjar: ['ult', 'ko'],
-  owo: ['ult', 'rush', 'win'],
-  reza: ['ult', 'rush', 'win'],
+  owi: { intro: 1, sp: 1, rush: 1, ult: 1, win: 1, ko: 1 },
+  ganjar: { intro: 1, ult: 1, ko: 1 },
+  owo: { intro: 1, sp: 1, rush: 1, ult: 1, win: 1, ko: 1 },
+  reza: { sp: 1, rush: 1, ult: 1, win: 1 },
+  timothy: { intro: 1, sp: 1, rush: 2, ult: 1, win: 2, ko: 1 },
 };
+const voiceFile = (id, kind, n) => `voice/${id}_${kind}${n > 1 ? n : ''}.mp3`;
 
 export const MUSIC = {
   battle: 'bgm/battle_rock.mp3',
@@ -70,7 +78,9 @@ export class Sfx {
       this.musicBus.gain.value = this.volume.music;
       this.musicBus.connect(this.master);
       for (const files of Object.values(SAMPLES)) for (const f of files) this.load(f);
-      for (const [id, kinds] of Object.entries(VOICES)) for (const k of kinds) this.load(`voice/${id}_${k}.mp3`);
+      for (const [id, kinds] of Object.entries(VOICES)) {
+        for (const [k, n] of Object.entries(kinds)) for (let i = 1; i <= n; i++) this.load(voiceFile(id, k, i));
+      }
     }
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
   }
@@ -78,7 +88,7 @@ export class Sfx {
   load(path) {
     if (!this.ctx) return Promise.resolve(null);
     if (this.buffers.has(path)) return Promise.resolve(this.buffers.get(path));
-    const p = fetch(BASE + path)
+    const p = fetch(BASE + path + VERSION)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
       .then((d) => this.ctx.decodeAudioData(d))
       .catch((err) => {
@@ -120,11 +130,16 @@ export class Sfx {
     src.start();
   }
 
-  /** Fighter voice line (kind: ult | rush | win | ko). One at a time, so lines never overlap. */
-  voice(id, kind) {
-    if (!this.ctx || !VOICES[id]?.includes(kind)) return;
-    const buf = this.buffers.get(`voice/${id}_${kind}.mp3`);
-    if (!(buf instanceof AudioBuffer)) return;
+  /**
+   * Fighter voice line. One at a time: a new line cuts the previous one off, except `soft`
+   * lines (specials, taunts), which are skipped while another line is still playing.
+   */
+  voice(id, kind, soft = false) {
+    const n = VOICES[id]?.[kind];
+    if (!this.ctx || !n) return false;
+    if (soft && this.ctx.currentTime < (this.voiceEnd || 0) + 1.5) return false;
+    const buf = this.buffers.get(voiceFile(id, kind, 1 + Math.floor(Math.random() * n)));
+    if (!(buf instanceof AudioBuffer)) return false;
     try {
       this.voiceSrc?.stop();
     } catch {
@@ -138,6 +153,8 @@ export class Sfx {
     g.connect(this.sfxBus);
     src.start();
     this.voiceSrc = src;
+    this.voiceEnd = this.ctx.currentTime + buf.duration;
+    return true;
   }
 
   tone(freq, endFreq, dur, type = 'square', gain = 0.12, delay = 0) {

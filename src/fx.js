@@ -501,7 +501,7 @@ export class FxLayer {
       ctx.save();
       ctx.globalAlpha = (this.flash / 6) * 0.55;
       ctx.fillStyle = this.flashColor;
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillRect(-400, -200, W + 800, H + 400);
       ctx.restore();
     }
   }

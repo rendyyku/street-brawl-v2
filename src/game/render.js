@@ -101,6 +101,7 @@ export class GameRenderer {
     this.ctx = canvas.getContext('2d');
     canvas.width = W;
     canvas.height = H;
+    this.ox = 0; // extra view width on each side of the 960-wide stage (wide phones)
     this.sfx = sfx;
     this.fx = new FxLayer();
     this.art = {};
@@ -146,6 +147,11 @@ export class GameRenderer {
         case 'fight':
           this.showComic('FIGHHHT!!', 45, 96);
           this.sfx.play('ann_fight');
+          if (engine.round === 1) {
+            // Opening taunt from one of the two fighters, once the announcer is done
+            const first = Math.random() < 0.5 ? 0 : 1;
+            setTimeout(() => this.sfx.voice(engine.fighters[first].id, 'intro', true) || this.sfx.voice(engine.fighters[1 - first].id, 'intro', true), 1100);
+          }
           break;
         case 'move': {
           const v = this.view[ev.slot];
@@ -155,6 +161,7 @@ export class GameRenderer {
             this.sfx.play('rev');
           }
           if (ev.smear >= 3) this.sfx.play('whoosh');
+          if (ev.move === 'sp' || ev.move === 'spF') this.sfx.voice(engine.fighters[ev.slot]?.id, 'sp', true);
           break;
         }
         case 'hit': {
@@ -221,7 +228,7 @@ export class GameRenderer {
         case 'ko':
           this.showComic(ev.double ? 'DOUBLE K.O.!!' : 'K.O.!!', 90, 110);
           this.sfx.play(ev.double ? 'ann_double_ko' : 'ann_ko');
-          if (!ev.double) this.sfx.voice(engine.fighters[1 - ev.winner]?.id, 'ko');
+          if (!ev.double) setTimeout(() => this.sfx.voice(engine.fighters[1 - ev.winner]?.id, 'ko'), 450);
           this.impact = 4;
           this.fx.shake = 20;
           if (ev.perfect) setTimeout(() => this.showComic('PERFECT!!', 70, 90), 900);
@@ -566,31 +573,52 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  /** Wide phones see more than the 960-wide stage: `viewW` is the canvas width in game units. */
+  setView(viewW) {
+    const vw = Math.max(W, Math.round(viewW));
+    if (this.canvas.width !== vw) this.canvas.width = vw;
+    this.ox = (vw - W) / 2;
+  }
+
+  /** Draw a backdrop; on a wide view, mirrored copies on both sides fill the extra margins. */
+  drawWide(img, x, y, w, h) {
+    const ctx = this.ctx;
+    ctx.drawImage(img, x, y, w, h);
+    if (this.ox <= 0) return;
+    for (const edge of [x, x + 2 * w]) {
+      ctx.save();
+      ctx.translate(edge, y);
+      ctx.scale(-1, 1);
+      ctx.drawImage(img, 0, 0, w, h);
+      ctx.restore();
+    }
+  }
+
   drawBackground(engine) {
     const ctx = this.ctx;
     const { far, mid } = this.stage;
     const px = ((engine.fighters[0].x + engine.fighters[1].x) / 2 - W / 2) * 0.12;
-    if (far) ctx.drawImage(far, -60 - px, -40, W + 120, (W + 120) * (far.naturalHeight / far.naturalWidth));
+    if (far) this.drawWide(far, -60 - px, -40, W + 120, (W + 120) * (far.naturalHeight / far.naturalWidth));
     else {
       ctx.fillStyle = '#120c24';
-      ctx.fillRect(-100, -100, W + 200, H + 200);
+      ctx.fillRect(-400, -100, W + 800, H + 200);
     }
-    if (mid) ctx.drawImage(mid, -120 - px * 2.5, GROUND + 10 - 600, 1200, 600);
+    if (mid) this.drawWide(mid, -120 - px * 2.5, GROUND + 10 - 600, 1200, 600);
     ctx.fillStyle = '#1b1830';
-    ctx.fillRect(-200, GROUND, W + 400, H);
+    ctx.fillRect(-400, GROUND, W + 800, H);
     ctx.fillStyle = 'rgba(255,61,129,0.55)';
-    ctx.fillRect(-200, GROUND, W + 400, 3);
+    ctx.fillRect(-400, GROUND, W + 800, 3);
     if (this.darken > 0.01) {
       ctx.fillStyle = this.darkColor;
       ctx.globalAlpha = this.darken;
-      ctx.fillRect(-300, -300, W + 600, H + 600);
+      ctx.fillRect(-500, -300, W + 1000, H + 600);
       ctx.globalAlpha = 1;
     }
     const owner = engine.fighters[this.domainOwner];
     const dom = owner && this.art[owner.id]?.domain;
     if (dom && this.domain > 0.01) {
       ctx.globalAlpha = this.domain;
-      ctx.drawImage(dom, -60, -40, W + 120, (W + 120) * (dom.naturalHeight / dom.naturalWidth));
+      this.drawWide(dom, -60, -40, W + 120, (W + 120) * (dom.naturalHeight / dom.naturalWidth));
       ctx.globalAlpha = 1;
     }
   }
@@ -620,7 +648,7 @@ export class GameRenderer {
     const t = Math.min(1, this.cutin.t / 10);
     ctx.save();
     ctx.fillStyle = '#05030a';
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(-this.ox, 0, W + this.ox * 2, H);
     if (img) {
       ctx.globalAlpha = t;
       const flip = this.cutin.slot === 1;
@@ -629,7 +657,9 @@ export class GameRenderer {
         ctx.translate(W, 0);
         ctx.scale(-1, 1);
       }
-      ctx.drawImage(img, (1 - t) * -W, 0, W, H);
+      // Cover the whole (possibly wider) view, cropping top/bottom evenly
+      const k = 1 + (this.ox * 2) / W;
+      ctx.drawImage(img, (1 - t) * -W * k - this.ox, (H - H * k) / 2, W * k, H * k);
       ctx.restore();
     }
     ctx.globalAlpha = 1;
@@ -750,6 +780,7 @@ export class GameRenderer {
     const ctx = this.ctx;
     const c = this.cam;
     ctx.save();
+    ctx.translate(this.ox, 0);
     if (this.fx.shake > 0.5) ctx.translate((Math.random() - 0.5) * this.fx.shake * 2, (Math.random() - 0.5) * this.fx.shake * 2);
     ctx.save();
     ctx.translate(W / 2, H / 2);
@@ -775,12 +806,12 @@ export class GameRenderer {
     if (this.blackout > 0) {
       this.blackout -= 1;
       ctx.fillStyle = `rgba(0,0,0,${Math.min(0.92, this.blackout / 30)})`;
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillRect(-this.ox, 0, W + this.ox * 2, H);
     }
     if (this.impact > 0) {
       ctx.globalCompositeOperation = 'difference';
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillRect(-this.ox, 0, W + this.ox * 2, H);
       ctx.globalCompositeOperation = 'source-over';
     }
     if (!this.cutin) this.drawHud(engine);

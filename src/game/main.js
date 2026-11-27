@@ -1,6 +1,6 @@
 import { Sfx } from '../audio.js';
 import { FIGHTER_ORDER, FIGHTERS } from '../characters.js';
-import { TICK } from '../engine/data.js';
+import { H, TICK } from '../engine/data.js';
 import { Engine } from '../engine/engine.js';
 import { FighterAI } from './ai.js';
 import { Input } from './input.js';
@@ -181,7 +181,19 @@ function lockLandscape() {
     .catch(() => {});
 }
 
+/** Phone landscape: widen the view beyond 16:9 (up to 2.2:1) so the arena fills the screen. */
+const phoneLandscape = matchMedia('(hover: none) and (orientation: landscape) and (max-height: 540px)');
+function fitView() {
+  const forced = Number(params.get('ar'));
+  const ar = forced || (phoneLandscape.matches ? Math.max(16 / 9, Math.min(2.2, innerWidth / innerHeight)) : 16 / 9);
+  renderer.setView(H * ar);
+  document.documentElement.style.setProperty('--ar', ar.toFixed(4));
+  if (state.engine && !state.raf) renderer.render(state.engine);
+}
+
 function guardViewport() {
+  fitView();
+  window.addEventListener('resize', fitView);
   portrait.addEventListener('change', () => {
     input.clear();
     if (portrait.matches) sfx.ctx?.suspend();
