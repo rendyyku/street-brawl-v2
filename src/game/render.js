@@ -1,0 +1,629 @@
+/**
+ * Game renderer: draws an Engine state with the hybrid sprite look (pose sheets + ultimate strip,
+ * squash/stretch pop, smears, afterimages) and turns engine events into VFX, audio, comic text,
+ * domain backdrops, cut-ins and camera moves. Purely visual — no game logic here.
+ */
+import { FIGHTERS } from '../characters.js';
+import { GROUND, H, MAX_METER, ULTI1_COST, W } from '../engine/data.js';
+import { drawComicText, drawThemed, FxLayer } from '../fx.js';
+
+const SPRITE = 216;
+
+export const POSE = {
+  idle1: ['A', 0], idle2: ['A', 1], walk1: ['A', 2], walk2: ['A', 3], crouch: ['A', 4], jump: ['A', 5],
+  block: ['A', 6], hurt: ['A', 7], lp: ['A', 8], hp: ['A', 9], lk: ['A', 10], hk: ['A', 11],
+  charge: ['A', 12], blast: ['A', 13], ko: ['A', 14], win: ['A', 15],
+  dash: ['B', 0], backdash: ['B', 1], crLP: ['B', 2], sweep: ['B', 3], launcher: ['B', 4], airP: ['B', 5],
+  airK: ['B', 6], smash: ['B', 7], grab: ['B', 8], throw: ['B', 9], airHurt: ['B', 10], tumble: ['B', 11],
+  getup: ['B', 12], powerup: ['B', 13], taunt: ['B', 14], rush: ['B', 15],
+};
+
+const PROJECTILE_STYLE = {
+  code: { kind: 'code', color: '#d97757', glow: '#4ade80' },
+  heart: { kind: 'heart', color: '#fb7185', glow: '#fda4af' },
+  bicycle: { kind: 'bicycle', color: '#facc15', glow: '#f59e0b' },
+};
+
+function load(src) {
+  return new Promise((res) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = () => res(null);
+    img.src = src;
+  });
+}
+
+export async function loadFighterArt(id) {
+  const base = `assets/fighters/${id}`;
+  const [A, B, ult, cutin, domain, portrait] = await Promise.all(
+    ['sheetA', 'sheetB', 'ultimate', 'cutin', 'domain', 'portrait'].map((n) => load(`${base}/${n}.webp`))
+  );
+  return { A, B, ult, cutin, domain, portrait };
+}
+
+export async function loadStage(id) {
+  const [far, mid] = await Promise.all([load(`assets/stages/${id}_far.webp`), load(`assets/stages/${id}_mid.webp`)]);
+  return { far, mid };
+}
+
+export class GameRenderer {
+  constructor(canvas, sfx) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    canvas.width = W;
+    canvas.height = H;
+    this.sfx = sfx;
+    this.fx = new FxLayer();
+    this.art = {};
+    this.stage = {};
+    this.reset();
+  }
+
+  reset() {
+    this.view = [this.freshView(), this.freshView()];
+    this.fx.items = [];
+    this.comic = null;
+    this.callout = null;
+    this.darken = 0;
+    this.darkTarget = 0;
+    this.darkColor = '#000';
+    this.domain = 0;
+    this.domainTarget = 0;
+    this.domainOwner = 0;
+    this.cutin = null;
+    this.impact = 0;
+    this.speedlines = 0;
+    this.comboShow = [null, null];
+    this.cam = { x: W / 2, y: H / 2, zoom: 1, tz: 1, hold: 0, fx: W / 2, fy: H / 2 };
+    this.frame = 0;
+  }
+
+  freshView() {
+    return { pose: null, pop: 1, smear: 0, trail: [], rot: 0 };
+  }
+
+  // --- events -> visuals/audio ----------------------------------------------------------
+
+  handle(events, engine) {
+    for (const ev of events) {
+      const F = (slot) => FIGHTERS[engine.fighters[slot]?.id] || FIGHTERS.rendy;
+      switch (ev.type) {
+        case 'round':
+          this.showComic(ev.final ? 'FINAL ROUND!' : `ROUND ${ev.round}`, 60, 84);
+          this.sfx.play(ev.final ? 'ann_final' : `ann_round_${Math.min(3, ev.round)}`);
+          break;
+        case 'fight':
+          this.showComic('FIGHHHT!!', 45, 96);
+          this.sfx.play('ann_fight');
+          break;
+        case 'move': {
+          const v = this.view[ev.slot];
+          v.smear = ev.smear;
+          if (ev.smear >= 3) this.sfx.play('whoosh');
+          break;
+        }
+        case 'hit': {
+          const T = F(ev.atk).theme;
+          this.fx.spawn('spark', ev.x, ev.y, 1, { size: ev.big ? 1.5 : 1, color: ev.combo % 2 ? T.secondary : T.primary, shake: ev.big ? 14 : ev.ult ? 4 : 6 });
+          if (ev.big) {
+            this.impact = 3;
+            this.fx.spawn('burst', ev.x, ev.y, 1, { kind: T.particle, count: 10, colors: [T.primary, T.secondary, T.core] });
+          }
+          if (ev.fx === 'launch') {
+            this.fx.spawn('pillar', ev.x, GROUND, 1, { color: T.primary });
+            this.focus(ev.x, 240, 1.12, 26);
+          }
+          this.comboShow[ev.atk] = { n: ev.combo, t: 90 };
+          this.sfx.play(ev.big ? 'hit_heavy' : ev.combo > 6 ? 'hit_critical' : 'hit_light');
+          break;
+        }
+        case 'block':
+          this.fx.spawn('spark', ev.x, ev.y, 1, { size: 0.6, color: '#38bdf8', shake: 3 });
+          this.sfx.play('block');
+          break;
+        case 'armor':
+          this.fx.spawn('spark', ev.x, ev.y, 1, { size: 0.8, color: '#facc15', shake: 6 });
+          this.sfx.play('stomp');
+          break;
+        case 'bounce':
+          this.fx.spawn('dust', ev.x, GROUND, 1, { big: true });
+          this.fx.spawn('shockwave', ev.x, GROUND, 1, { color: '#facc15', shake: 14 });
+          this.impact = 2;
+          this.sfx.play('slam');
+          break;
+        case 'land':
+          this.fx.spawn('dust', ev.x, GROUND, 1, { big: ev.heavy });
+          if (ev.heavy) this.sfx.play('stomp');
+          break;
+        case 'jump':
+        case 'dash':
+          this.fx.spawn('dust', ev.x, GROUND, 1, {});
+          if (ev.type === 'dash') this.sfx.play('whoosh');
+          if (ev.chase) this.speedlines = 10;
+          break;
+        case 'fx':
+          this.handleFx(ev, F(ev.slot), engine);
+          break;
+        case 'projectile':
+          this.sfx.play('fireball');
+          break;
+        case 'projectile_hit': {
+          const st = PROJECTILE_STYLE[ev.kind] || PROJECTILE_STYLE.code;
+          this.fx.spawn('burst', ev.x, ev.y, 1, { kind: ev.kind === 'bicycle' ? 'confetti' : st.kind, count: 14, colors: [st.color, st.glow, '#ffffff'] });
+          break;
+        }
+        case 'clash':
+          this.fx.spawn('spark', ev.x, ev.y, 1, { size: 1.4, color: '#ffffff', shake: 10 });
+          break;
+        case 'rush':
+          this.callout = { text: `ULTI 1 // ${ev.name}`, t: 0, color: F(ev.slot).theme.primary };
+          this.sfx.play('rush');
+          break;
+        case 'ult':
+          this.handleUlt(ev, F(ev.slot), engine);
+          break;
+        case 'ko':
+          this.showComic(ev.double ? 'DOUBLE K.O.!!' : 'K.O.!!', 90, 110);
+          this.sfx.play(ev.double ? 'ann_double_ko' : 'ann_ko');
+          this.impact = 4;
+          this.fx.shake = 20;
+          if (ev.perfect) setTimeout(() => this.showComic('PERFECT!!', 70, 90), 900);
+          break;
+        case 'timeover':
+          this.showComic('TIME OVER', 90, 90);
+          break;
+        case 'match':
+          setTimeout(() => {
+            this.showComic(ev.winner < 0 ? 'DRAW!!' : 'WINNER!!!', 140, 96);
+            this.sfx.play(ev.winner < 0 ? 'ann_draw' : 'ann_winner');
+          }, 600);
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  handleFx(ev, F, engine) {
+    const T = F.theme;
+    if (ev.fx === 'blink') {
+      this.fx.spawn('burst', ev.x, ev.y, 1, { kind: 'code', count: 14, colors: [T.primary, T.secondary] });
+      this.sfx.play('whoosh');
+    } else if (ev.fx === 'bigslash') {
+      const angles = [-0.6, 0.5, -0.2, 0.9];
+      const ang = ev.style === 'laps' ? 0.05 * (ev.i % 2 ? 1 : -1) : angles[ev.i % 4];
+      this.fx.spawn('bigslash', ev.x, ev.y, 1, { ang, color: T.slashColors[ev.i % 2] });
+      const kind = ev.style === 'petals' ? (ev.i % 2 ? 'heart' : 'petal') : T.particle;
+      this.fx.spawn('burst', ev.x, ev.y, 1, { kind, count: 8, colors: [T.primary, T.secondary, T.core] });
+      if (ev.style === 'laps') this.speedlines = 6;
+      this.sfx.play(ev.style === 'laps' ? 'whoosh' : 'slash');
+    } else if (ev.fx === 'girder') {
+      this.fx.spawn('girder', ev.x, ev.y, 1, {});
+      this.fx.spawn('burst', ev.x, GROUND - 20, 1, { kind: 'cone', count: 4, up: true });
+      this.sfx.play('stomp');
+    } else if (ev.fx === 'beam') {
+      this.fx.spawn('beam', ev.x, ev.y, ev.facing || 1, { color: T.primary, shake: 18, flash: true });
+      this.sfx.play('beam');
+    }
+  }
+
+  handleUlt(ev, F, engine) {
+    const T = F.theme;
+    const f = engine.fighters[ev.slot];
+    if (ev.phase === 'powerup') {
+      this.darkColor = T.dark;
+      this.darkTarget = 0.82;
+      this.fx.spawn('aura', f.x, GROUND, 1, { color: T.primary, life: 46 });
+      this.fx.spawn('shockwave', f.x, GROUND, 1, { color: T.primary, shake: 12 });
+      this.fx.spawn('burst', f.x, f.y - 90, 1, { kind: T.particle, count: 24, up: true, colors: [T.primary, T.secondary, T.core] });
+      this.showComic('ULTIMATE!!', 46, 76);
+      this.focus(f.x, 300, 1.35, 44);
+      this.domainOwner = ev.slot;
+      this.sfx.play(`ult_${ev.id}`);
+      this.sfx.music('boss');
+    } else if (ev.phase === 'cutin') {
+      this.domainTarget = 1;
+      this.darkTarget = 0.2;
+      this.cutin = { slot: ev.slot, t: 0, name: ev.name };
+      this.speedlines = 54;
+    } else if (ev.phase === 'lunge') {
+      this.cutin = null;
+      this.sfx.play('whoosh');
+    } else if (ev.phase === 'attack') {
+      this.focus(W / 2, H / 2, 1, 0);
+    } else if (ev.phase === 'strip') {
+      this.focus(f.x + f.facing * 150, 300, 1.12, 90);
+    } else if (ev.phase === 'explosion') {
+      this.impact = 4;
+      this.fx.spawn('shockwave', ev.x, GROUND, 1, { size: 1.6, color: '#ffffff', shake: 24, flash: true });
+      this.fx.spawn('pillar', ev.x, GROUND, 1, { color: T.primary });
+      this.fx.spawn('debris', ev.x, GROUND, 1, { count: 20 });
+      this.fx.spawn('burst', ev.x, GROUND - 100, 1, { kind: ev.id === 'ganjar' ? 'confetti' : T.particle, count: 40, speed: 14, colors: [T.primary, T.secondary, T.core, '#facc15'] });
+      this.focus(ev.x, 280, 1.2, 50);
+      this.sfx.play('explosion');
+    } else if (ev.phase === 'end') {
+      this.domainTarget = 0;
+      this.darkTarget = 0;
+      this.cutin = null;
+      this.sfx.music('battle');
+    }
+  }
+
+  showComic(text, frames, size) {
+    this.comic = { text, t: 0, frames, size };
+  }
+
+  focus(x, y, zoom, hold) {
+    Object.assign(this.cam, { fx: x, fy: y, tz: zoom, hold });
+  }
+
+  // --- per-frame -----------------------------------------------------------------------
+
+  tick(engine) {
+    this.frame += 1;
+    this.fx.update();
+    if (this.impact > 0) this.impact -= 1;
+    if (this.speedlines > 0) this.speedlines -= 1;
+    for (const key of ['comic', 'callout']) {
+      const c = this[key];
+      if (c) {
+        c.t += 1;
+        if (c.t > (c.frames || 60)) this[key] = null;
+      }
+    }
+    if (this.cutin) this.cutin.t += 1;
+    for (const c of this.comboShow) if (c && c.t > 0) c.t -= 1;
+    this.darken += (this.darkTarget - this.darken) * 0.12;
+    this.domain += (this.domainTarget - this.domain) * 0.1;
+
+    // View state per fighter: pop on pose change, trails, spin while juggled
+    engine.fighters.forEach((f, i) => {
+      const v = this.view[i];
+      const pose = engine.poseOf(f);
+      if (pose !== v.pose) {
+        v.pose = pose;
+        v.pop = ['idle1', 'idle2', 'walk1', 'walk2'].includes(pose) ? 1.03 : 1.12;
+      }
+      v.pop += (1 - v.pop) * 0.25;
+      if (v.smear > 0) v.smear -= 1;
+      if (f.state === 'air') v.rot += 0.17 * (f.vx >= 0 ? 1 : -1);
+      else v.rot *= 0.5;
+      const fast = Math.abs(f.vx) > 7 || Math.abs(f.vy) > 9 || v.smear > 0 || f.state === 'ult';
+      if (fast && !f.hidden) v.trail.push({ x: f.x, y: f.y, pose, facing: f.facing, rot: v.rot, life: 9 });
+      v.trail = v.trail.filter((t) => --t.life > 0);
+    });
+
+    // Camera: follow the pair, honour event focus while it holds
+    const c = this.cam;
+    const [a, b] = engine.fighters;
+    if (c.hold > 0) c.hold -= 1;
+    const mid = (a.x + b.x) / 2;
+    const spread = Math.abs(a.x - b.x);
+    const tz = c.hold > 0 ? c.tz : Math.max(1, Math.min(1.12, 1.18 - spread / 1600));
+    const tx = c.hold > 0 ? c.fx : mid;
+    const ty = c.hold > 0 ? c.fy : H / 2 + 10 - Math.max(0, (GROUND - Math.min(a.y, b.y)) * 0.25);
+    c.zoom += (tz - c.zoom) * 0.1;
+    c.x += (tx - c.x) * 0.1;
+    c.y += (ty - c.y) * 0.1;
+    const halfW = W / (2 * c.zoom);
+    const halfH = H / (2 * c.zoom);
+    c.x = Math.max(halfW - 50, Math.min(W + 50 - halfW, c.x));
+    c.y = Math.max(halfH - 30, Math.min(H - halfH + 20, c.y));
+  }
+
+  drawCell(art, pose, x, y, facing, rot, scale, alpha = 1) {
+    const [sheetKey, cell] = POSE[pose] || POSE.idle1;
+    const sheet = art[sheetKey] || art.A;
+    if (!sheet) return;
+    const ctx = this.ctx;
+    const cw = sheet.naturalWidth / 4;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    if (rot) {
+      ctx.translate(0, -SPRITE / 2);
+      ctx.rotate(rot);
+      ctx.translate(0, SPRITE / 2);
+    }
+    ctx.scale(facing * scale, scale);
+    ctx.drawImage(sheet, (cell % 4) * cw, Math.floor(cell / 4) * cw, cw, cw, -SPRITE / 2, -SPRITE, SPRITE, SPRITE);
+    ctx.restore();
+  }
+
+  drawFighter(f, i) {
+    const ctx = this.ctx;
+    const v = this.view[i];
+    const art = this.art[f.id];
+    if (!art) return;
+    for (const t of v.trail) this.drawCell(art, t.pose, t.x, t.y, t.facing, t.rot, 1, (t.life / 9) * 0.3);
+    if (f.hidden) return;
+    if (v.smear > 0) {
+      for (let k = 1; k <= 2; k++) this.drawCell(art, v.pose, f.x - f.facing * k * 18, f.y, f.facing, v.rot, v.pop * (1 + k * 0.05), 0.05 * v.smear);
+    }
+    const air = Math.max(0.35, 1 - (GROUND - f.y) / 260);
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(f.x, GROUND + 6, 58 * air, 13 * air, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (f.strip && art.ult) {
+      const img = art.ult;
+      const idx = Math.min(5, Math.floor(f.stripFrame / 6));
+      const fw = img.naturalWidth / 6;
+      const fh = img.naturalHeight;
+      const dh = SPRITE * 1.1;
+      const dw = dh * (fw / fh);
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.scale(f.facing * v.pop, v.pop);
+      ctx.drawImage(img, idx * fw, 0, fw, fh, -dw / 2, -dh, dw, dh);
+      ctx.restore();
+      return;
+    }
+    // Hit flash on the first frames of hitstun
+    const flash = (f.state === 'hitstun' || f.state === 'victim') && f.stateFrame < 3;
+    ctx.save();
+    ctx.translate(f.x, f.y);
+    ctx.scale(v.pop, Math.max(0.85, 2 - v.pop));
+    ctx.translate(-f.x, -f.y);
+    if (flash) ctx.filter = 'brightness(2.2)';
+    else if (f.invuln > 0 && f.state === 'getup' && this.frame % 4 < 2) ctx.globalAlpha = 0.6;
+    this.drawCell(art, v.pose, f.x, f.y, f.facing, v.rot, 1);
+    ctx.restore();
+  }
+
+  drawProjectile(p) {
+    const ctx = this.ctx;
+    const st = PROJECTILE_STYLE[p.kind] || PROJECTILE_STYLE.code;
+    const dir = p.vx >= 0 ? 1 : -1;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    const g = ctx.createRadialGradient(0, 0, 4, 0, 0, p.radius * 1.8);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.4, st.glow);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, p.radius * 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.scale(dir, 1);
+    if (p.kind === 'bicycle') {
+      ctx.rotate(Math.sin(this.frame * 0.3) * 0.15);
+      ctx.font = `${Math.round(p.radius * 2.4)}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.scale(-1, 1);
+      ctx.fillText('🚲', 0, 0);
+    } else if (p.kind === 'code') {
+      ctx.fillStyle = '#0b0f14';
+      ctx.strokeStyle = st.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-p.radius, -p.radius * 0.7, p.radius * 2, p.radius * 1.4, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.scale(dir, 1);
+      ctx.fillStyle = st.glow;
+      ctx.font = '900 16px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('>_ claude', 0, 0);
+    } else {
+      drawThemed(ctx, st.kind, p.radius * 1.1, st.color);
+    }
+    ctx.restore();
+  }
+
+  drawBackground(engine) {
+    const ctx = this.ctx;
+    const { far, mid } = this.stage;
+    const px = ((engine.fighters[0].x + engine.fighters[1].x) / 2 - W / 2) * 0.12;
+    if (far) ctx.drawImage(far, -60 - px, -40, W + 120, (W + 120) * (far.naturalHeight / far.naturalWidth));
+    else {
+      ctx.fillStyle = '#120c24';
+      ctx.fillRect(-100, -100, W + 200, H + 200);
+    }
+    if (mid) ctx.drawImage(mid, -120 - px * 2.5, GROUND + 10 - 600, 1200, 600);
+    ctx.fillStyle = '#1b1830';
+    ctx.fillRect(-200, GROUND, W + 400, H);
+    ctx.fillStyle = 'rgba(255,61,129,0.55)';
+    ctx.fillRect(-200, GROUND, W + 400, 3);
+    if (this.darken > 0.01) {
+      ctx.fillStyle = this.darkColor;
+      ctx.globalAlpha = this.darken;
+      ctx.fillRect(-300, -300, W + 600, H + 600);
+      ctx.globalAlpha = 1;
+    }
+    const owner = engine.fighters[this.domainOwner];
+    const dom = owner && this.art[owner.id]?.domain;
+    if (dom && this.domain > 0.01) {
+      ctx.globalAlpha = this.domain;
+      ctx.drawImage(dom, -60, -40, W + 120, (W + 120) * (dom.naturalHeight / dom.naturalWidth));
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  drawSpeedlines() {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    for (let i = 0; i < 60; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r0 = 180 + Math.random() * 120;
+      ctx.lineWidth = 1 + Math.random() * 3;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+      ctx.lineTo(Math.cos(a) * 900, Math.sin(a) * 900);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawCutin(engine) {
+    const ctx = this.ctx;
+    const f = engine.fighters[this.cutin.slot];
+    const F = FIGHTERS[f.id];
+    const img = this.art[f.id]?.cutin;
+    const t = Math.min(1, this.cutin.t / 10);
+    ctx.save();
+    ctx.fillStyle = '#05030a';
+    ctx.fillRect(0, 0, W, H);
+    if (img) {
+      ctx.globalAlpha = t;
+      const flip = this.cutin.slot === 1;
+      ctx.save();
+      if (flip) {
+        ctx.translate(W, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(img, (1 - t) * -W, 0, W, H);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    ctx.translate(0, H - 120);
+    ctx.transform(1, 0, -0.25, 1, 0, 0);
+    ctx.fillStyle = 'rgba(10,6,20,0.85)';
+    ctx.fillRect(140 + (1 - t) * W, 0, W, 84);
+    ctx.fillStyle = F.theme.primary;
+    ctx.fillRect(140 + (1 - t) * W, 0, W, 5);
+    ctx.restore();
+    drawComicText(ctx, this.cutin.name, W / 2 + 140, H - 78, 46, Math.min(1, (this.cutin.t - 6) / 40));
+  }
+
+  drawHud(engine) {
+    const ctx = this.ctx;
+    const [a, b] = engine.fighters;
+    const barW = 360;
+    const drawSide = (f, i) => {
+      const left = i === 0;
+      const x0 = left ? 24 : W - 24 - barW;
+      const art = this.art[f.id];
+      // Portrait
+      const px = left ? 14 : W - 14 - 58;
+      ctx.fillStyle = '#0b0918';
+      ctx.fillRect(px - 2, 10, 62, 62);
+      if (art?.portrait) ctx.drawImage(art.portrait, px, 12, 58, 58);
+      const bx = left ? x0 + 62 : x0 - 4;
+      const w = barW - 58;
+      // HP: trail + fill, drains toward the centre
+      ctx.fillStyle = '#1e1b2e';
+      ctx.fillRect(bx, 16, w, 20);
+      const trail = Math.max(0, f.trailHp / f.maxHp);
+      const hp = Math.max(0, f.hp / f.maxHp);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(left ? bx + w * (1 - trail) : bx, 16, w * trail, 20);
+      const g = ctx.createLinearGradient(0, 16, 0, 36);
+      g.addColorStop(0, hp < 0.25 ? '#fca5a5' : '#fde047');
+      g.addColorStop(1, hp < 0.25 ? '#dc2626' : '#16a34a');
+      ctx.fillStyle = g;
+      ctx.fillRect(left ? bx + w * (1 - hp) : bx, 16, w * hp, 20);
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx, 16, w, 20);
+      // Name + round orbs
+      ctx.font = 'italic 900 15px "Arial Black", system-ui';
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = left ? 'left' : 'right';
+      ctx.fillText(FIGHTERS[f.id].name, left ? bx : bx + w, 54);
+      for (let r = 0; r < 2; r++) {
+        ctx.fillStyle = f.roundsWon > r ? '#facc15' : '#334155';
+        ctx.beginPath();
+        ctx.arc(left ? bx + w - 10 - r * 18 : bx + 10 + r * 18, 50, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // 2-segment meter at the bottom
+      const mw = 250;
+      const mx = left ? 24 : W - 24 - mw;
+      const my = H - 30;
+      ctx.fillStyle = '#0f0d1c';
+      ctx.fillRect(mx, my, mw, 14);
+      const pct = Math.min(1, f.meter / MAX_METER);
+      const T = FIGHTERS[f.id].theme;
+      const mg = ctx.createLinearGradient(mx, 0, mx + mw, 0);
+      mg.addColorStop(0, T.secondary);
+      mg.addColorStop(1, T.primary);
+      ctx.fillStyle = mg;
+      const full = f.meter >= MAX_METER;
+      if (full && this.frame % 20 < 10) ctx.fillStyle = '#ffffff';
+      ctx.fillRect(left ? mx : mx + mw * (1 - pct), my, mw * pct, 14);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(mx + mw / 2 - 1, my - 2, 2, 18);
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.strokeRect(mx, my, mw, 14);
+      ctx.font = 'italic 900 13px "Arial Black", system-ui';
+      ctx.textAlign = left ? 'left' : 'right';
+      ctx.fillStyle = full ? '#facc15' : f.meter >= ULTI1_COST ? '#67e8f9' : '#94a3b8';
+      ctx.fillText(full ? 'ULTI 2 MAX!' : f.meter >= ULTI1_COST ? 'ULTI 1 READY' : 'ULTI', left ? mx : mx + mw, my - 6);
+      // Combo counter
+      const c = this.comboShow[i];
+      if (c && c.t > 0 && c.n >= 2) drawComicText(ctx, `${c.n} HITS!`, left ? 130 : W - 130, 120, 46, 1);
+    };
+    drawSide(a, 0);
+    drawSide(b, 1);
+    // Timer
+    ctx.fillStyle = '#0b0918';
+    ctx.fillRect(W / 2 - 36, 8, 72, 50);
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(W / 2 - 36, 8, 72, 50);
+    ctx.font = '900 34px "Arial Black", system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(String(engine.timeSeconds()).padStart(2, '0'), W / 2, 46);
+    ctx.textAlign = 'left';
+  }
+
+  drawCallout() {
+    const ctx = this.ctx;
+    const c = this.callout;
+    const slide = Math.min(1, c.t / 8);
+    ctx.save();
+    ctx.translate((1 - slide) * -500, 0);
+    ctx.transform(1, 0, -0.25, 1, 0, 0);
+    ctx.fillStyle = 'rgba(8,6,18,0.82)';
+    ctx.fillRect(60, 150, 540, 52);
+    ctx.fillStyle = c.color;
+    ctx.fillRect(60, 150, 8, 52);
+    ctx.restore();
+    ctx.save();
+    ctx.translate((1 - slide) * -500, 0);
+    ctx.font = 'italic 900 28px "Arial Black", system-ui';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(c.text, 84, 186);
+    ctx.restore();
+  }
+
+  render(engine) {
+    const ctx = this.ctx;
+    const c = this.cam;
+    ctx.save();
+    if (this.fx.shake > 0.5) ctx.translate((Math.random() - 0.5) * this.fx.shake * 2, (Math.random() - 0.5) * this.fx.shake * 2);
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    ctx.scale(c.zoom, c.zoom);
+    ctx.translate(-c.x, -c.y);
+    this.drawBackground(engine);
+    // Attacker on top
+    const order = engine.fighters[0].state === 'attack' || engine.fighters[0].state === 'ult' ? [1, 0] : [0, 1];
+    for (const i of order) this.drawFighter(engine.fighters[i], i);
+    for (const p of engine.projectiles) this.drawProjectile(p);
+    this.fx.draw(ctx, W, H);
+    ctx.restore();
+
+    if (this.cutin) {
+      this.drawCutin(engine);
+      this.drawSpeedlines();
+    } else if (this.speedlines > 0) this.drawSpeedlines();
+    if (this.impact > 0) {
+      ctx.globalCompositeOperation = 'difference';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    if (!this.cutin) this.drawHud(engine);
+    if (this.callout) this.drawCallout();
+    if (this.comic) drawComicText(ctx, this.comic.text, W / 2, H / 2 - 40, this.comic.size, this.comic.t / this.comic.frames);
+    ctx.restore();
+  }
+}

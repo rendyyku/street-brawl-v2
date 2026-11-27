@@ -16,7 +16,17 @@ const SAMPLES = {
   beam: ['sfx/beam.mp3'],
   explosion: ['sfx/explosion.mp3'],
   rush: ['sfx/whoosh_2.mp3'],
+  block: ['sfx/block.mp3'],
+  ui: ['sfx/ui_select.mp3'],
+  confirm: ['sfx/ui_confirm.mp3'],
   ann_ready: ['announcer/ready.mp3'],
+  ann_round_1: ['announcer/round_1.mp3'],
+  ann_round_2: ['announcer/round_2.mp3'],
+  ann_round_3: ['announcer/round_3.mp3'],
+  ann_final: ['announcer/final_round.mp3'],
+  ann_double_ko: ['announcer/double_ko.mp3'],
+  ann_draw: ['announcer/draw.mp3'],
+  ann_perfect: ['announcer/perfect.mp3'],
   ann_fight: ['announcer/fight.mp3'],
   ann_ko: ['announcer/ko.mp3'],
   ann_winner: ['announcer/winner.mp3'],
@@ -61,8 +71,11 @@ export class Sfx {
     if (this.buffers.has(path)) return Promise.resolve(this.buffers.get(path));
     const p = fetch(BASE + path)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
-      .then((d) => new Promise((res, rej) => this.ctx.decodeAudioData(d, res, rej)))
-      .catch(() => null)
+      .then((d) => this.ctx.decodeAudioData(d))
+      .catch((err) => {
+        console.warn(`audio: could not load ${path}`, err?.message || err);
+        return null;
+      })
       .then((buf) => {
         this.buffers.set(path, buf);
         return buf;
