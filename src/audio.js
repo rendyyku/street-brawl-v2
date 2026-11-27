@@ -1,0 +1,149 @@
+/**
+ * v2 audio: CC0 samples (assets/audio, see CREDITS.md) through WebAudio, looping BGM,
+ * and a synthesized signature stinger per fighter's ultimate.
+ */
+const BASE = 'assets/audio/';
+
+const SAMPLES = {
+  hit_light: ['sfx/hit_light.mp3'],
+  hit_heavy: ['sfx/hit_heavy.mp3'],
+  hit_critical: ['sfx/hit_critical.mp3'],
+  whoosh: ['sfx/whoosh_1.mp3', 'sfx/whoosh_2.mp3', 'sfx/whoosh_3.mp3'],
+  slash: ['sfx/slash_1.mp3', 'sfx/slash_2.mp3'],
+  stomp: ['sfx/stomp.mp3'],
+  slam: ['sfx/ko_impact.mp3'],
+  fireball: ['sfx/fireball.mp3'],
+  beam: ['sfx/beam.mp3'],
+  explosion: ['sfx/explosion.mp3'],
+  rush: ['sfx/whoosh_2.mp3'],
+  ann_ready: ['announcer/ready.mp3'],
+  ann_fight: ['announcer/fight.mp3'],
+  ann_ko: ['announcer/ko.mp3'],
+  ann_winner: ['announcer/winner.mp3'],
+};
+
+export const MUSIC = {
+  battle: 'bgm/battle_rock.mp3',
+  boss: 'bgm/battle_epic.mp3',
+  menu: 'bgm/menu.mp3',
+};
+
+export class Sfx {
+  constructor() {
+    this.ctx = null;
+    this.buffers = new Map();
+    this.musicSrc = null;
+    this.musicKey = null;
+    this.volume = { master: 0.85, sfx: 0.9, music: 0.4 };
+  }
+
+  unlock() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.volume.master;
+      this.master.connect(this.ctx.destination);
+      this.sfxBus = this.ctx.createGain();
+      this.sfxBus.gain.value = this.volume.sfx;
+      this.sfxBus.connect(this.master);
+      this.musicBus = this.ctx.createGain();
+      this.musicBus.gain.value = this.volume.music;
+      this.musicBus.connect(this.master);
+      for (const files of Object.values(SAMPLES)) for (const f of files) this.load(f);
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+  }
+
+  load(path) {
+    if (!this.ctx) return Promise.resolve(null);
+    if (this.buffers.has(path)) return Promise.resolve(this.buffers.get(path));
+    const p = fetch(BASE + path)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+      .then((d) => new Promise((res, rej) => this.ctx.decodeAudioData(d, res, rej)))
+      .catch(() => null)
+      .then((buf) => {
+        this.buffers.set(path, buf);
+        return buf;
+      });
+    this.buffers.set(path, p);
+    return p;
+  }
+
+  play(name) {
+    if (!this.ctx) return;
+    if (name.startsWith('ult_')) {
+      this.stinger(name.slice(4));
+      this.play('explosion');
+      return;
+    }
+    const files = SAMPLES[name];
+    if (!files) return;
+    const buf = this.buffers.get(files[Math.floor(Math.random() * files.length)]);
+    if (!(buf instanceof AudioBuffer)) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = 0.95 + Math.random() * 0.1;
+    src.connect(this.sfxBus);
+    src.start();
+  }
+
+  tone(freq, endFreq, dur, type = 'square', gain = 0.12, delay = 0) {
+    const t0 = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t0);
+    if (endFreq !== freq) o.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + dur);
+    g.gain.setValueAtTime(gain, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+    o.connect(g);
+    g.connect(this.sfxBus);
+    o.start(t0);
+    o.stop(t0 + dur);
+  }
+
+  /** Signature ultimate jingles: each fighter gets a motif that matches their theme. */
+  stinger(id) {
+    if (id === 'nadia') {
+      // Harp-like blooming arpeggio
+      [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568].forEach((f, i) => this.tone(f, f * 1.01, 0.5, 'triangle', 0.12, i * 0.07));
+      this.tone(261.6, 523.25, 0.9, 'sine', 0.1, 0.1);
+    } else if (id === 'owi') {
+      // Hammer clangs + brass-like rise
+      [0, 0.14, 0.28].forEach((d) => this.tone(1240, 900, 0.1, 'square', 0.12, d));
+      this.tone(98, 196, 0.8, 'sawtooth', 0.16, 0.42);
+      this.tone(147, 294, 0.8, 'sawtooth', 0.1, 0.42);
+    } else if (id === 'ganjar') {
+      // Starting pistol + fast rising runner motif
+      this.tone(2000, 200, 0.08, 'square', 0.2, 0);
+      [392, 494, 587, 784, 988].forEach((f, i) => this.tone(f, f, 0.09, 'square', 0.1, 0.12 + i * 0.06));
+    } else {
+      // Terminal key chirps + bass drop
+      [880, 1174, 987, 1318, 1760, 1568].forEach((f, i) => this.tone(f, f, 0.045, 'square', 0.1, i * 0.04));
+      this.tone(140, 45, 0.6, 'sawtooth', 0.2, 0.26);
+    }
+  }
+
+  async music(key) {
+    if (!this.ctx || this.musicKey === key) return;
+    this.musicKey = key;
+    if (this.musicSrc) {
+      try {
+        this.musicSrc.stop();
+      } catch {
+        // already stopped
+      }
+      this.musicSrc = null;
+    }
+    const buf = await this.load(MUSIC[key] || MUSIC.battle);
+    if (!(buf instanceof AudioBuffer) || this.musicKey !== key) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.connect(this.musicBus);
+    src.start();
+    this.musicSrc = src;
+  }
+}

@@ -1,3 +1,47 @@
+const CODE_TOKENS = ['</>', 'claude>', '{ }', '0xFF', 'git push', '>>>', '&&', '=>', 'npm', '200 OK'];
+
+/** Small themed particle shapes shared by bursts and auras. */
+export function drawThemed(ctx, kind, r, color, token) {
+  ctx.fillStyle = color;
+  if (kind === 'petal') {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === 'heart') {
+    ctx.beginPath();
+    ctx.moveTo(0, r * 0.35);
+    ctx.bezierCurveTo(-r, -r * 0.35, -r * 0.6, -r * 1.15, 0, -r * 0.45);
+    ctx.bezierCurveTo(r * 0.6, -r * 1.15, r, -r * 0.35, 0, r * 0.35);
+    ctx.fill();
+  } else if (kind === 'code') {
+    ctx.font = `900 ${Math.round(r * 1.6)}px ui-monospace, Menlo, monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText(token || '</>', 0, 0);
+  } else if (kind === 'cone') {
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath();
+    ctx.moveTo(0, -r);
+    ctx.lineTo(r * 0.6, r * 0.6);
+    ctx.lineTo(-r * 0.6, r * 0.6);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-r * 0.3, -r * 0.1, r * 0.6, r * 0.2);
+  } else if (kind === 'medal') {
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(-r * 0.35, -r * 1.4, r * 0.7, r);
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#a16207';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  } else {
+    // confetti
+    ctx.fillRect(-r * 0.5, -r * 0.25, r, r * 0.5);
+  }
+}
+
 /**
  * Lightweight VFX layer for the prototype: hit sparks, slash arcs, beams, energy pillars,
  * dust, charge orbs, screen flash and shake. World coordinates, 60 fps ticks.
@@ -64,6 +108,26 @@ export class FxLayer {
       case 'bigslash':
         this.items.push({ type: 'bigslash', x, y, life: 12, max: 12, ang: opts.ang ?? -0.5, color });
         break;
+      case 'burst': {
+        // Themed particle burst: petal | heart | code | cone | medal | confetti
+        const kind = opts.kind || 'petal';
+        const n = opts.count || 14;
+        const colors = opts.colors || [color];
+        for (let i = 0; i < n; i++) {
+          const a = opts.up ? -Math.PI / 2 + (Math.random() - 0.5) * 1.6 : Math.random() * Math.PI * 2;
+          const v = (opts.speed || 7) * (0.5 + Math.random());
+          this.items.push({
+            type: 'themed', kind, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: opts.g ?? 0.12,
+            life: opts.life || 50, max: opts.life || 50, r: (opts.size || 1) * (8 + Math.random() * 8),
+            rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3,
+            color: colors[i % colors.length], token: CODE_TOKENS[i % CODE_TOKENS.length],
+          });
+        }
+        break;
+      }
+      case 'girder':
+        this.items.push({ type: 'girder', x, y: y - 520, vy: 0, ty: y, life: 60, max: 60, rot: (Math.random() - 0.5) * 0.5, landed: false });
+        break;
       case 'aura':
         this.items.push({ type: 'aura', x, y, life: opts.life || 40, max: opts.life || 40, color });
         break;
@@ -75,7 +139,24 @@ export class FxLayer {
   update() {
     for (const it of this.items) {
       it.life -= 1;
-      if (it.type === 'rock') {
+      if (it.type === 'girder') {
+        if (!it.landed) {
+          it.vy += 2.2;
+          it.y += it.vy;
+          if (it.y >= it.ty) {
+            it.y = it.ty;
+            it.landed = true;
+            this.shake = Math.max(this.shake, 12);
+            this.onLand?.(it.x, it.ty);
+          }
+        }
+      } else if (it.type === 'themed') {
+        it.x += it.vx;
+        it.y += it.vy;
+        it.vy += it.g;
+        it.vx *= 0.97;
+        it.rot += it.vr;
+      } else if (it.type === 'rock') {
         it.x += it.vx;
         it.y += it.vy;
         it.vy += it.g;
@@ -186,6 +267,31 @@ export class FxLayer {
           ctx.beginPath();
           ctx.arc(it.x, it.y, 10 + (1 - t) * 26, 0, Math.PI * 2);
           ctx.fill();
+          break;
+        }
+        case 'themed': {
+          ctx.translate(it.x, it.y);
+          ctx.rotate(it.rot);
+          drawThemed(ctx, it.kind, it.r, it.color, it.token);
+          break;
+        }
+        case 'girder': {
+          ctx.globalAlpha = Math.min(1, t * 3);
+          ctx.translate(it.x, it.y);
+          ctx.rotate(it.rot);
+          ctx.fillStyle = '#64748b';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 4;
+          ctx.fillRect(-150, -18, 300, 36);
+          ctx.strokeRect(-150, -18, 300, 36);
+          ctx.strokeStyle = '#fde68a';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          for (let i = -150; i < 150; i += 30) {
+            ctx.moveTo(i, -18);
+            ctx.lineTo(i + 30, 18);
+          }
+          ctx.stroke();
           break;
         }
         case 'shockwave': {
