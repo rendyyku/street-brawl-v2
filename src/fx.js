@@ -1,0 +1,304 @@
+/**
+ * Lightweight VFX layer for the prototype: hit sparks, slash arcs, beams, energy pillars,
+ * dust, charge orbs, screen flash and shake. World coordinates, 60 fps ticks.
+ */
+export class FxLayer {
+  constructor() {
+    this.items = [];
+    this.shake = 0;
+    this.flash = 0;
+    this.flashColor = '#ffffff';
+  }
+
+  spawn(type, x, y, dir, opts = {}) {
+    const color = opts.color || '#facc15';
+    if (opts.shake) this.shake = Math.max(this.shake, opts.shake);
+    if (opts.flash) {
+      this.flash = 6;
+      this.flashColor = color;
+    }
+    switch (type) {
+      case 'spark': {
+        const size = opts.size || 1;
+        this.items.push({ type: 'ring', x, y, life: 12, max: 12, r: 14 * size, color: '#ffffff' });
+        this.items.push({ type: 'star', x, y, life: 8, max: 8, r: 42 * size, color, rot: Math.random() * Math.PI });
+        for (let i = 0; i < 10 * size; i++) {
+          const a = (Math.random() - 0.5) * 2.2 + (dir > 0 ? 0 : Math.PI);
+          const v = 6 + Math.random() * 9 * size;
+          this.items.push({ type: 'streak', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 14, max: 14, color: i % 2 ? color : '#ffffff' });
+        }
+        break;
+      }
+      case 'slash':
+        this.items.push({ type: 'slash', x, y, dir, life: 14, max: 14, r: 110 * (opts.size || 1), color });
+        break;
+      case 'beam':
+        this.items.push({ type: 'beam', x, y, dir, life: 32, max: 32, color });
+        break;
+      case 'pillar':
+        this.items.push({ type: 'pillar', x, y, life: 26, max: 26, color });
+        break;
+      case 'charge':
+        this.items.push({ type: 'charge', x, y, life: 14, max: 14, color: opts.color || '#22d3ee' });
+        break;
+      case 'dust': {
+        const n = opts.big ? 14 : 7;
+        for (let i = 0; i < n; i++) {
+          this.items.push({ type: 'dust', x: x + (Math.random() - 0.5) * 50, y, vx: (Math.random() - 0.5) * (opts.big ? 7 : 4), vy: -1 - Math.random() * 3, life: 26, max: 26, r: 8 + Math.random() * 12 });
+        }
+        break;
+      }
+      case 'shockwave':
+        this.items.push({ type: 'shockwave', x, y, life: 24, max: 24, r: (opts.size || 1) * 260, color: opts.color || '#ffffff' });
+        break;
+      case 'debris':
+        for (let i = 0; i < (opts.count || 18); i++) {
+          const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
+          const v = 8 + Math.random() * 16;
+          this.items.push({
+            type: 'rock', x: x + (Math.random() - 0.5) * 80, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+            g: 0.7, life: 70, max: 70, r: 10 + Math.random() * 26, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3,
+          });
+        }
+        break;
+      case 'bigslash':
+        this.items.push({ type: 'bigslash', x, y, life: 12, max: 12, ang: opts.ang ?? -0.5, color });
+        break;
+      case 'aura':
+        this.items.push({ type: 'aura', x, y, life: opts.life || 40, max: opts.life || 40, color });
+        break;
+      default:
+        break;
+    }
+  }
+
+  update() {
+    for (const it of this.items) {
+      it.life -= 1;
+      if (it.type === 'rock') {
+        it.x += it.vx;
+        it.y += it.vy;
+        it.vy += it.g;
+        it.rot += it.vr;
+      } else if (it.vx !== undefined) {
+        it.x += it.vx;
+        it.y += it.vy;
+        it.vx *= 0.88;
+        it.vy *= 0.88;
+      }
+    }
+    this.items = this.items.filter((it) => it.life > 0);
+    this.shake *= 0.85;
+    if (this.flash > 0) this.flash -= 1;
+  }
+
+  draw(ctx, W, H) {
+    for (const it of this.items) {
+      const t = it.life / it.max; // 1 -> 0
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, t * 1.4);
+      switch (it.type) {
+        case 'ring':
+          ctx.strokeStyle = it.color;
+          ctx.lineWidth = 5 * t;
+          ctx.beginPath();
+          ctx.arc(it.x, it.y, it.r + (1 - t) * 50, 0, Math.PI * 2);
+          ctx.stroke();
+          break;
+        case 'star': {
+          ctx.translate(it.x, it.y);
+          ctx.rotate(it.rot);
+          ctx.fillStyle = it.color;
+          const r = it.r * (0.6 + (1 - t) * 0.6);
+          ctx.beginPath();
+          for (let i = 0; i < 16; i++) {
+            const rr = i % 2 ? r * 0.22 : r;
+            const a = (i / 16) * Math.PI * 2;
+            ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          }
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+        case 'streak':
+          ctx.strokeStyle = it.color;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(it.x, it.y);
+          ctx.lineTo(it.x - it.vx * 2.2, it.y - it.vy * 2.2);
+          ctx.stroke();
+          break;
+        case 'slash': {
+          ctx.translate(it.x, it.y);
+          ctx.scale(it.dir, 1);
+          const sweep = (1 - t) * 1.2;
+          ctx.strokeStyle = it.color;
+          ctx.shadowBlur = 18;
+          ctx.shadowColor = it.color;
+          for (const [w, a] of [[16, 0.5], [7, 1]]) {
+            ctx.lineWidth = w * t;
+            ctx.globalAlpha = a * t;
+            ctx.beginPath();
+            ctx.arc(-it.r * 0.4, 0, it.r, -1.3 + sweep, 0.9 + sweep);
+            ctx.stroke();
+          }
+          break;
+        }
+        case 'beam': {
+          const grow = Math.min(1, (it.max - it.life) / 5);
+          const len = 900 * grow;
+          const h = 70 * (t < 0.3 ? t / 0.3 : 1);
+          ctx.translate(it.x, it.y);
+          ctx.scale(it.dir, 1);
+          const g = ctx.createLinearGradient(0, -h, 0, h);
+          g.addColorStop(0, 'rgba(255,255,255,0)');
+          g.addColorStop(0.3, it.color);
+          g.addColorStop(0.5, '#ffffff');
+          g.addColorStop(0.7, it.color);
+          g.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, -h, len, h * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(0, 0, h * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+        case 'pillar': {
+          const w = 90 * Math.sin(t * Math.PI);
+          const g = ctx.createLinearGradient(it.x - w, 0, it.x + w, 0);
+          g.addColorStop(0, 'rgba(0,0,0,0)');
+          g.addColorStop(0.5, it.color);
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(it.x - w, 0, w * 2, it.y + 20);
+          ctx.fillStyle = 'rgba(255,255,255,0.8)';
+          ctx.fillRect(it.x - w * 0.18, 0, w * 0.36, it.y + 20);
+          break;
+        }
+        case 'charge': {
+          ctx.fillStyle = it.color;
+          ctx.shadowBlur = 30;
+          ctx.shadowColor = it.color;
+          ctx.beginPath();
+          ctx.arc(it.x, it.y, 10 + (1 - t) * 26, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+        case 'shockwave': {
+          const k = 1 - t;
+          ctx.strokeStyle = it.color;
+          ctx.lineWidth = 28 * t;
+          ctx.beginPath();
+          ctx.ellipse(it.x, it.y, it.r * k + 20, (it.r * k + 20) * 0.32, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          break;
+        }
+        case 'rock': {
+          ctx.globalAlpha = Math.min(1, t * 3);
+          ctx.translate(it.x, it.y);
+          ctx.rotate(it.rot);
+          ctx.fillStyle = '#e7d8c9';
+          ctx.strokeStyle = '#2b1a12';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          const r = it.r;
+          ctx.moveTo(-r, -r * 0.3);
+          ctx.lineTo(-r * 0.3, -r * 0.8);
+          ctx.lineTo(r * 0.7, -r * 0.5);
+          ctx.lineTo(r, r * 0.3);
+          ctx.lineTo(r * 0.2, r * 0.8);
+          ctx.lineTo(-r * 0.8, r * 0.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          break;
+        }
+        case 'bigslash': {
+          ctx.translate(it.x, it.y);
+          ctx.rotate(it.ang);
+          const len = 1400;
+          const w = 34 * t;
+          ctx.shadowBlur = 30;
+          ctx.shadowColor = it.color;
+          ctx.fillStyle = it.color;
+          ctx.beginPath();
+          ctx.moveTo(-len / 2, 0);
+          ctx.quadraticCurveTo(0, -w, len / 2, 0);
+          ctx.quadraticCurveTo(0, w, -len / 2, 0);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.moveTo(-len / 2, 0);
+          ctx.quadraticCurveTo(0, -w * 0.35, len / 2, 0);
+          ctx.quadraticCurveTo(0, w * 0.35, -len / 2, 0);
+          ctx.fill();
+          break;
+        }
+        case 'aura': {
+          const flick = 0.75 + Math.sin(it.life * 0.9) * 0.25;
+          const g = ctx.createRadialGradient(it.x, it.y - 90, 10, it.x, it.y - 90, 170 * flick);
+          g.addColorStop(0, '#ffffff');
+          g.addColorStop(0.25, it.color);
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.globalAlpha = Math.min(1, t * 2) * 0.85;
+          ctx.fillStyle = g;
+          ctx.fillRect(it.x - 200, it.y - 300, 400, 340);
+          // Rising flame tongues
+          ctx.fillStyle = it.color;
+          for (let i = 0; i < 7; i++) {
+            const fx = it.x - 70 + i * 23;
+            const fh = 90 + Math.sin(it.life * 0.6 + i * 1.7) * 50;
+            ctx.beginPath();
+            ctx.moveTo(fx - 12, it.y);
+            ctx.quadraticCurveTo(fx, it.y - fh * 1.3, fx + 12, it.y);
+            ctx.fill();
+          }
+          break;
+        }
+        case 'dust':
+          ctx.fillStyle = 'rgba(226, 232, 240, 0.55)';
+          ctx.beginPath();
+          ctx.arc(it.x, it.y, it.r * (1.4 - t * 0.5), 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        default:
+          break;
+      }
+      ctx.restore();
+    }
+    if (this.flash > 0) {
+      ctx.save();
+      ctx.globalAlpha = (this.flash / 6) * 0.55;
+      ctx.fillStyle = this.flashColor;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+  }
+}
+
+/** Comic-style shout text ("FIGHHHT!!") used for round calls and big moments. */
+export function drawComicText(ctx, text, x, y, size, progress) {
+  const pop = progress < 0.15 ? 0.6 + (progress / 0.15) * 0.55 : progress < 0.25 ? 1.15 - ((progress - 0.15) / 0.1) * 0.15 : 1;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-0.08);
+  ctx.scale(pop, pop);
+  ctx.font = `italic 900 ${size}px "Arial Black", system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = size * 0.22;
+  ctx.strokeStyle = '#1c0a00';
+  ctx.strokeText(text, 0, 0);
+  const g = ctx.createLinearGradient(0, -size / 2, 0, size / 2);
+  g.addColorStop(0, '#fde047');
+  g.addColorStop(0.55, '#f97316');
+  g.addColorStop(1, '#dc2626');
+  ctx.fillStyle = g;
+  ctx.fillText(text, 0, 0);
+  ctx.restore();
+}
