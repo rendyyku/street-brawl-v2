@@ -160,14 +160,33 @@ export const FIGHTER_MOVES = {
     },
     u2: { name: 'MARATHON FINALE', style: 'laps' },
   },
+  reza: {
+    sp: {
+      name: 'TITAH MEDIASHARE', pose: [[0, 'charge'], [12, 'blast']], startup: 14, active: 2, recovery: 18,
+      projectile: { kind: 'notif', speed: 10, y: -112, damage: 72, hitstun: 20, blockstun: 12, pushback: 10, radius: 34 }, meter: 8,
+    },
+    spF: {
+      name: 'SHIELD CHARGE', pose: [[0, 'block'], [6, 'dash']], startup: 10, active: 12, recovery: 16,
+      hitbox: { x: 10, y: -150, w: 110, h: 140 }, damage: 60, hitstun: 22, blockstun: 14, pushback: 14, hitstop: 8,
+      level: 'mid', knockdown: true, lunge: { vx: 13, from: 4, to: 20 }, armor: 1, cancel: ['u1', 'u2'], meter: 9, smear: 6, fx: 'shield',
+    },
+    u1: {
+      name: 'RAGNAMOK RAID', pose: [[0, 'powerup'], [8, 'rush'], [14, 'hp'], [18, 'rush'], [24, 'launcher']],
+      startup: 8, active: 28, recovery: 16, cost: ULTI1_COST, invuln: 10,
+      hitbox: { x: 10, y: -150, w: 120, h: 130 }, damage: 24, hitstun: 22, blockstun: 10, pushback: 2, hitstop: 3,
+      level: 'mid', multi: { count: 7, interval: 4 }, lunge: { vx: 10, from: 6, to: 14 }, finisher: { launch: [4, -15] }, smear: 4,
+    },
+    u2: { name: 'PUTUSAN RONGAWI', style: 'legion' },
+  },
 };
 
 /** Movement feel per fighter. */
 export const FIGHTER_STATS = {
   rendy: { hp: 1000, walk: 4.6, back: 3.8, dash: 13, gravity: 0.95, jump: -18.5, power: 1.05 },
-  nadia: { hp: 960, walk: 4.9, back: 4.2, dash: 12, gravity: 0.82, jump: -19, power: 1.0 },
-  owi: { hp: 1150, walk: 3.6, back: 3.0, dash: 9, gravity: 1.12, jump: -17.5, power: 1.15 },
-  ganjar: { hp: 920, walk: 5.8, back: 4.6, dash: 18, gravity: 1.0, jump: -19, power: 0.92 },
+  nadia: { hp: 980, walk: 4.9, back: 4.2, dash: 12, gravity: 0.82, jump: -19, power: 1.06 },
+  owi: { hp: 1080, walk: 3.6, back: 3.0, dash: 9, gravity: 1.12, jump: -17.5, power: 1.07 },
+  ganjar: { hp: 960, walk: 5.8, back: 4.6, dash: 18, gravity: 1.0, jump: -19, power: 1.0 },
+  reza: { hp: 1000, walk: 4.2, back: 3.4, dash: 11, gravity: 1.05, jump: -18, power: 0.98 },
 };
 
 export function movesFor(id) {

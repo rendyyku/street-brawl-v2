@@ -26,6 +26,22 @@ export function drawThemed(ctx, kind, r, color, token) {
     ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(-r * 0.3, -r * 0.1, r * 0.6, r * 0.2);
+  } else if (kind === 'chat') {
+    // Speech bubble (the "Ragnamok" chat army)
+    ctx.beginPath();
+    ctx.roundRect(-r, -r * 0.7, r * 2, r * 1.3, r * 0.4);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.4, r * 0.55);
+    ctx.lineTo(-r * 0.9, r * 1.1);
+    ctx.lineTo(0, r * 0.55);
+    ctx.fill();
+    ctx.fillStyle = '#111';
+    for (let i = -1; i <= 1; i++) {
+      ctx.beginPath();
+      ctx.arc(i * r * 0.5, -r * 0.05, r * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (kind === 'medal') {
     ctx.fillStyle = '#ef4444';
     ctx.fillRect(-r * 0.35, -r * 1.4, r * 0.7, r);
@@ -125,6 +141,9 @@ export class FxLayer {
         }
         break;
       }
+      case 'spear':
+        this.items.push({ type: 'spear', x: x + 160, y: y - 560, vx: -6, vy: 22, ty: y, life: 40, max: 40, landed: false });
+        break;
       case 'girder':
         this.items.push({ type: 'girder', x, y: y - 520, vy: 0, ty: y, life: 60, max: 60, rot: (Math.random() - 0.5) * 0.5, landed: false });
         break;
@@ -139,7 +158,17 @@ export class FxLayer {
   update() {
     for (const it of this.items) {
       it.life -= 1;
-      if (it.type === 'girder') {
+      if (it.type === 'spear') {
+        if (!it.landed) {
+          it.x += it.vx;
+          it.y += it.vy;
+          if (it.y >= it.ty) {
+            it.y = it.ty;
+            it.landed = true;
+            this.shake = Math.max(this.shake, 6);
+          }
+        }
+      } else if (it.type === 'girder') {
         if (!it.landed) {
           it.vy += 2.2;
           it.y += it.vy;
@@ -273,6 +302,22 @@ export class FxLayer {
           ctx.translate(it.x, it.y);
           ctx.rotate(it.rot);
           drawThemed(ctx, it.kind, it.r, it.color, it.token);
+          break;
+        }
+        case 'spear': {
+          ctx.globalAlpha = Math.min(1, t * 3);
+          ctx.translate(it.x, it.y);
+          ctx.rotate(Math.atan2(it.vy, it.vx) - Math.PI / 2);
+          ctx.fillStyle = '#7c2d12';
+          ctx.fillRect(-3, -150, 6, 150);
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.moveTo(0, 22);
+          ctx.lineTo(-9, 0);
+          ctx.lineTo(9, 0);
+          ctx.fill();
+          ctx.fillStyle = '#dc2626';
+          ctx.fillRect(-8, -150, 16, 14);
           break;
         }
         case 'girder': {

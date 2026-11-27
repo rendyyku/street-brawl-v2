@@ -75,4 +75,22 @@ export const FIGHTERS = {
   },
 };
 
-export const FIGHTER_ORDER = ['rendy', 'nadia', 'owi', 'ganjar'];
+FIGHTERS.reza = {
+  id: 'reza',
+  name: 'REZA',
+  title: 'Jenderal Ragnamok',
+  theme: {
+    primary: '#dc2626',
+    secondary: '#facc15',
+    core: '#fef3c7',
+    dark: '#0a0000',
+    particle: 'chat',
+    slashColors: ['#dc2626', '#facc15'],
+  },
+  move: { dashSpeed: 11, gravity: 1.05, jump: -18, approach: 'stomp' },
+  rushName: 'RAGNAMOK RAID',
+  ultName: 'PUTUSAN RONGAWI',
+  ultStyle: 'legion',
+};
+
+export const FIGHTER_ORDER = ['rendy', 'nadia', 'owi', 'ganjar', 'reza'];

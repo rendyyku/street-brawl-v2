@@ -128,6 +128,11 @@ export class Sfx {
       [0, 0.14, 0.28].forEach((d) => this.tone(1240, 900, 0.1, 'square', 0.12, d));
       this.tone(98, 196, 0.8, 'sawtooth', 0.16, 0.42);
       this.tone(147, 294, 0.8, 'sawtooth', 0.1, 0.42);
+    } else if (id === 'reza') {
+      // War horn + legion drums
+      this.tone(110, 110, 0.9, 'sawtooth', 0.14, 0);
+      this.tone(165, 165, 0.9, 'sawtooth', 0.08, 0);
+      [0.15, 0.35, 0.55, 0.65, 0.75].forEach((d) => this.tone(70, 40, 0.18, 'square', 0.18, d));
     } else if (id === 'ganjar') {
       // Starting pistol + fast rising runner motif
       this.tone(2000, 200, 0.08, 'square', 0.2, 0);

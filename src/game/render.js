@@ -22,6 +22,7 @@ const PROJECTILE_STYLE = {
   code: { kind: 'code', color: '#d97757', glow: '#4ade80' },
   heart: { kind: 'heart', color: '#fb7185', glow: '#fda4af' },
   bicycle: { kind: 'bicycle', color: '#facc15', glow: '#f59e0b' },
+  notif: { kind: 'notif', color: '#dc2626', glow: '#facc15' },
 };
 
 function load(src) {
@@ -72,6 +73,7 @@ export class GameRenderer {
     this.domainOwner = 0;
     this.cutin = null;
     this.impact = 0;
+    this.blackout = 0;
     this.speedlines = 0;
     this.comboShow = [null, null];
     this.cam = { x: W / 2, y: H / 2, zoom: 1, tz: 1, hold: 0, fx: W / 2, fy: H / 2 };
@@ -197,6 +199,10 @@ export class GameRenderer {
       this.fx.spawn('burst', ev.x, ev.y, 1, { kind, count: 8, colors: [T.primary, T.secondary, T.core] });
       if (ev.style === 'laps') this.speedlines = 6;
       this.sfx.play(ev.style === 'laps' ? 'whoosh' : 'slash');
+    } else if (ev.fx === 'spear') {
+      this.fx.spawn('spear', ev.x, ev.y, 1, {});
+      if (ev.i % 2 === 0) this.fx.spawn('burst', ev.x, ev.y - 60, 1, { kind: 'chat', count: 5, colors: ['#ffffff', '#fde68a'] });
+      this.sfx.play(ev.i % 2 ? 'slash' : 'whoosh');
     } else if (ev.fx === 'girder') {
       this.fx.spawn('girder', ev.x, ev.y, 1, {});
       this.fx.spawn('burst', ev.x, GROUND - 20, 1, { kind: 'cone', count: 4, up: true });
@@ -241,6 +247,11 @@ export class GameRenderer {
       this.fx.spawn('burst', ev.x, GROUND - 100, 1, { kind: ev.id === 'ganjar' ? 'confetti' : T.particle, count: 40, speed: 14, colors: [T.primary, T.secondary, T.core, '#facc15'] });
       this.focus(ev.x, 280, 1.2, 50);
       this.sfx.play('explosion');
+      if (ev.id === 'reza') {
+        // Signature finish: the whole screen is "blackened" by the verdict
+        this.blackout = 80;
+        setTimeout(() => this.showComic('DIHYTAMKAN!!', 80, 100), 250);
+      }
     } else if (ev.phase === 'end') {
       this.domainTarget = 0;
       this.darkTarget = 0;
@@ -394,6 +405,27 @@ export class GameRenderer {
       ctx.textBaseline = 'middle';
       ctx.scale(-1, 1);
       ctx.fillText('🚲', 0, 0);
+    } else if (p.kind === 'notif') {
+      // Glowing phone notification card ("mediashare")
+      ctx.scale(dir, 1);
+      ctx.rotate(Math.sin(this.frame * 0.25) * 0.12);
+      ctx.fillStyle = '#111827';
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-p.radius * 0.7, -p.radius, p.radius * 1.4, p.radius * 2, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-p.radius * 0.55, -p.radius * 0.8, p.radius * 1.1, p.radius * 0.5);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 11px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('RAGNAMOK', 0, -p.radius * 0.55);
+      ctx.fillStyle = '#facc15';
+      ctx.font = '900 13px system-ui';
+      ctx.fillText('+999', 0, p.radius * 0.2);
     } else if (p.kind === 'code') {
       ctx.fillStyle = '#0b0f14';
       ctx.strokeStyle = st.color;
@@ -615,6 +647,11 @@ export class GameRenderer {
       this.drawCutin(engine);
       this.drawSpeedlines();
     } else if (this.speedlines > 0) this.drawSpeedlines();
+    if (this.blackout > 0) {
+      this.blackout -= 1;
+      ctx.fillStyle = `rgba(0,0,0,${Math.min(0.92, this.blackout / 30)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
     if (this.impact > 0) {
       ctx.globalCompositeOperation = 'difference';
       ctx.fillStyle = '#ffffff';

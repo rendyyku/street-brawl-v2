@@ -130,6 +130,16 @@ function ultimateAttack(k) {
         A.hidden = i % 2 === 0;
       }]);
     }
+  } else if (F.ultStyle === 'legion') {
+    for (let i = 0; i < 8; i++) {
+      out.push([i * 6, () => {
+        k.fx('spear', D.x + ((i % 3) - 1) * 40, k.GROUND - 70, {});
+        k.pose(A, i % 2 ? 'powerup' : 'charge', { pop: 1.08 });
+        if (i % 2 === 0) k.burst(D.x, D.y - 120, 'chat', 5, { colors: ['#ffffff', '#fde68a'] });
+        k.sfx(i % 2 ? 'slash' : 'whoosh');
+      }]);
+      out.push([i * 6 + 5, () => k.hit(2, { stop: 2, color: '#facc15' })]);
+    }
   } else if (F.ultStyle === 'girders') {
     for (let i = 0; i < 6; i++) {
       out.push([i * 8, () => {

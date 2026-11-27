@@ -689,7 +689,14 @@ export class Engine {
     const style = u.style;
     const SL = 52; // slashes/attacks phase length
     if (t < SL) {
-      if (style === 'girders') {
+      if (style === 'legion') {
+        // Rain of legion spears: one volley every 6 frames
+        if (t % 6 === 0) {
+          this.emit('fx', { fx: 'spear', i: t / 6, x: opp.x + (((t / 6) % 3) - 1) * 40, y: GROUND - 70, slot: f.slot });
+          f.ultPose = (t / 6) % 2 ? 'powerup' : 'charge';
+        }
+        if (t % 6 === 5) this.ultHit(f, opp, 2, 15, { stop: 2 });
+      } else if (style === 'girders') {
         if (t % 8 === 0) this.emit('fx', { fx: 'girder', x: opp.x + ((t / 8) % 2 ? -50 : 50), y: GROUND - 60, slot: f.slot });
         if (t % 8 === 7) this.ultHit(f, opp, 3, 22, { stop: 3 });
         if (t % 8 === 0) f.ultPose = (t / 8) % 2 ? 'launcher' : 'powerup';
