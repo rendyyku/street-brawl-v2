@@ -138,6 +138,12 @@ async function startBattle() {
 
 function loop(now) {
   const eng = state.engine;
+  if (portrait.matches) {
+    // Blocked by the rotate screen: freeze the match until the phone is back in landscape
+    state.last = now;
+    state.raf = requestAnimationFrame(loop);
+    return;
+  }
   state.acc += Math.min(60, now - state.last);
   state.last = now;
   const step = 1000 / TICK;
@@ -160,10 +166,50 @@ function loop(now) {
   state.raf = requestAnimationFrame(loop);
 }
 
+// --- mobile: landscape only, no zoom -------------------------------------------------
+
+const portrait = matchMedia('(hover: none) and (orientation: portrait)');
+const isTouch = matchMedia('(hover: none)').matches;
+
+/** Fullscreen + orientation lock need a user gesture (Android); iOS falls back to the rotate screen. */
+function lockLandscape() {
+  if (!isTouch) return;
+  const el = document.documentElement;
+  const fs = document.fullscreenElement ? Promise.resolve() : el.requestFullscreen?.({ navigationUI: 'hide' });
+  Promise.resolve(fs)
+    .then(() => screen.orientation?.lock?.('landscape'))
+    .catch(() => {});
+}
+
+function guardViewport() {
+  portrait.addEventListener('change', () => {
+    input.clear();
+    if (portrait.matches) sfx.ctx?.suspend();
+    else sfx.ctx?.resume();
+  });
+  // iOS ignores user-scalable=no: block pinch and double-tap zoom by hand
+  const stop = (e) => e.preventDefault();
+  for (const t of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(t, stop, { passive: false });
+  document.addEventListener('touchmove', (e) => e.touches.length > 1 && e.preventDefault(), { passive: false });
+  let lastTap = 0;
+  document.addEventListener(
+    'touchend',
+    (e) => {
+      const now = performance.now();
+      if (now - lastTap < 350 && !e.target.closest('button, a')) e.preventDefault();
+      lastTap = now;
+    },
+    { passive: false }
+  );
+  window.addEventListener('wheel', (e) => e.ctrlKey && e.preventDefault(), { passive: false });
+}
+
 // --- wiring --------------------------------------------------------------------------
 
 function wire() {
   input.bindTouch($('stick'), $('knob'), $('pad'));
+  guardViewport();
+  for (const id of ['btn-cpu', 'btn-local', 'btn-watch', 'btn-fight', 'btn-rematch']) $(id).addEventListener('click', lockLandscape);
   $('btn-cpu').addEventListener('click', () => openSelect('cpu'));
   $('btn-local').addEventListener('click', () => openSelect('local'));
   $('btn-watch').addEventListener('click', () => openSelect('watch'));
