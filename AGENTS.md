@@ -15,9 +15,14 @@ python -m http.server 8090 --bind 127.0.0.1  # serve repo root; open http://127.
 node tools/sim.mjs [fighterId]               # AI-vs-AI smoke test of every matchup
 node tools/winrate.mjs [reps]                # balance: win % per fighter (target ~40-60%)
 node tools/isolate.mjs <id> <mode>           # find which stat/move makes a fighter weak/strong
+node tools/stamp.mjs                         # after ANY change in src/: refresh the ?v= cache-busting stamp
 ```
 
 Always bind the dev server to 127.0.0.1 (binding all interfaces may be blocked by permissions).
+
+Live site: https://fight.renderixstudio.com (behind Cloudflare, which caches `.js` for 4 h). `index.html` and
+`showcase.html` therefore carry an import map that versions every module in `src/`; `npm test` fails if it is
+stale, so run `node tools/stamp.mjs` before committing changes to `src/`.
 
 ## 2. Layout
 
