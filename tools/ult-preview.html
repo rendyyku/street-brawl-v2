@@ -1,0 +1,69 @@
+<!doctype html>
+<meta charset="utf-8" />
+<base href="/" />
+<title>Ultimate Preview</title>
+<!--
+  Visual check of one fighter in the REAL game renderer (not the showcase).
+  Serve the repo root on 127.0.0.1 and open:
+    /tools/ult-preview.html?id=timothy&vs=nadia&stage=neon-alley
+  Renders a 2x2 grid: forward+SP special, ULTI 2 power-up/cut-in end, ULTI 2 attack phase (x2).
+  document.title becomes "done" when the grid is ready (for headless screenshots).
+-->
+<body style="margin:0;background:#000">
+  <canvas id="c"></canvas>
+  <canvas id="out"></canvas>
+  <script type="module">
+    import { Engine, emptyInput } from '/src/engine/engine.js';
+    import { GameRenderer, loadFighterArt, loadStage } from '/src/game/render.js';
+
+    const q = new URLSearchParams(location.search);
+    const id = q.get('id') || 'rendy';
+    const vs = q.get('vs') || (id === 'nadia' ? 'rendy' : 'nadia');
+    const sfx = { play() {}, music() {}, unlock() {} };
+    const r = new GameRenderer(document.getElementById('c'), sfx);
+    r.art[id] = await loadFighterArt(id);
+    r.art[vs] = await loadFighterArt(vs);
+    r.stage = await loadStage(q.get('stage') || 'neon-alley');
+
+    const I = (k = {}) => ({ ...emptyInput(), ...k });
+    const out = document.getElementById('out');
+    out.width = 960;
+    out.height = 540;
+    const e = new Engine(id, vs);
+    for (let i = 0; i < 95; i++) e.step();
+    const place = () => {
+      e.fighters[0].x = 300;
+      e.fighters[1].x = 560;
+    };
+    const run = (n, inp = I()) => {
+      for (let i = 0; i < n; i++) {
+        e.step(inp, I());
+        r.handle(e.consumeEvents(), e);
+        r.tick(e);
+      }
+    };
+    const grab = (i) => {
+      r.render(e);
+      out.getContext('2d').drawImage(r.canvas, (i % 2) * 480, Math.floor(i / 2) * 270, 480, 270);
+    };
+
+    place();
+    run(1, I({ right: true, sp: true }));
+    run(13);
+    grab(0);
+    // Let the opponent recover (a knocked-down opponent can't be hit by the ultimate lunge)
+    run(120);
+    place();
+    e.fighters[0].meter = 100;
+    run(2);
+    run(1, I({ u2: true }));
+    run(44 + 54 + 12);
+    grab(1);
+    run(30);
+    grab(2);
+    run(14);
+    grab(3);
+    document.getElementById('c').remove();
+    document.title = 'done';
+  </script>
+</body>

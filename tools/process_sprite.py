@@ -10,6 +10,8 @@ Modes
           emptiest columns ("valleys") near each expected boundary so no pose is
           cut in half, then re-packs them into equal cells aligned on the foot line.
   cutin   16:9 Ultimate cut-in. No chroma-key; trims white borders, resizes.
+  domain  16:9 ultimate domain / stage backdrop. No chroma-key; resized to 1075x605 (screen + parallax margin).
+  prop    A single object on #FF00FF (e.g. the supercar). Chroma-keyed, cropped, resized to --size wide.
 
 Usage
   python tools/process_sprite.py sheet  raw/owi_sheet.png    assets/fighters/owi_sheet.webp --portrait assets/fighters/owi_portrait.webp
@@ -169,6 +171,17 @@ def process_cutin(src: Image.Image, width: int = 1024) -> Image.Image:
     return im.crop((left, top, left + width, top + h))
 
 
+def process_domain(src: Image.Image) -> Image.Image:
+    im = trim_white_border(src.convert('RGB'))
+    return process_cutin(im, 1075).resize((1075, 605), Image.Resampling.LANCZOS)
+
+
+def process_prop(src: Image.Image, width: int = 600) -> Image.Image:
+    im = remove_magenta(trim_white_border(src.convert('RGBA')))
+    im = im.crop(im.getbbox())
+    return im.resize((width, max(1, round(width * im.height / im.width))), Image.Resampling.LANCZOS)
+
+
 def save_webp(im: Image.Image, path: str):
     im.save(path, format='WEBP', quality=90, method=6)
     print(f'Saved {path} ({im.size[0]}x{im.size[1]})')
@@ -192,29 +205,33 @@ def legacy_main(argv):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    if not argv or argv[0] not in ('sheet', 'strip', 'cutin'):
+    if not argv or argv[0] not in ('sheet', 'strip', 'cutin', 'domain', 'prop'):
         return legacy_main(argv)
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('mode', choices=['sheet', 'strip', 'cutin'])
+    parser.add_argument('mode', choices=['sheet', 'strip', 'cutin', 'domain', 'prop'])
     parser.add_argument('input')
     parser.add_argument('output')
     parser.add_argument('--portrait', help='sheet mode: also write a 160x160 roster portrait here')
     parser.add_argument('--frames', type=int, default=6, help='strip mode: frame count (default 6)')
     parser.add_argument('--height', type=int, default=320, help='strip mode: output height (default 320)')
-    parser.add_argument('--size', type=int, default=1024, help='sheet: square size / cutin: width (default 1024)')
+    parser.add_argument('--size', type=int, default=0, help='sheet: square size (1024) / cutin: width (1024) / prop: width (600)')
     args = parser.parse_args(argv)
 
     src = Image.open(args.input)
     if args.mode == 'sheet':
-        sheet = process_sheet(src, args.size)
+        sheet = process_sheet(src, args.size or 1024)
         save_webp(sheet, args.output)
         if args.portrait:
             save_webp(make_portrait(sheet), args.portrait)
     elif args.mode == 'strip':
         save_webp(process_strip(src, args.frames, args.height), args.output)
+    elif args.mode == 'domain':
+        save_webp(process_domain(src), args.output)
+    elif args.mode == 'prop':
+        save_webp(process_prop(src, args.size or 600), args.output)
     else:
-        save_webp(process_cutin(src, args.size), args.output)
+        save_webp(process_cutin(src, args.size or 1024), args.output)
 
 
 if __name__ == '__main__':
