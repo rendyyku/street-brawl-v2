@@ -190,17 +190,25 @@ function guardViewport() {
   // iOS ignores user-scalable=no: block pinch and double-tap zoom by hand
   const stop = (e) => e.preventDefault();
   for (const t of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(t, stop, { passive: false });
-  document.addEventListener('touchmove', (e) => e.touches.length > 1 && e.preventDefault(), { passive: false });
+  const multi = (e) => e.touches.length > 1 && e.preventDefault();
+  document.addEventListener('touchstart', multi, { passive: false });
+  document.addEventListener('touchmove', multi, { passive: false });
   let lastTap = 0;
   document.addEventListener(
     'touchend',
     (e) => {
       const now = performance.now();
-      if (now - lastTap < 350 && !e.target.closest('button, a')) e.preventDefault();
+      const fast = now - lastTap < 400;
       lastTap = now;
+      if (!fast || !e.cancelable) return;
+      // A quick second tap would zoom: cancel it, but still press the button under the finger
+      e.preventDefault();
+      e.target.closest?.('button, a')?.click();
     },
     { passive: false }
   );
+  // Any tap (re)enters fullscreen, e.g. after the player swiped out of it
+  document.addEventListener('click', lockLandscape, true);
   window.addEventListener('wheel', (e) => e.ctrlKey && e.preventDefault(), { passive: false });
 }
 
@@ -209,7 +217,6 @@ function guardViewport() {
 function wire() {
   input.bindTouch($('stick'), $('knob'), $('pad'));
   guardViewport();
-  for (const id of ['btn-cpu', 'btn-local', 'btn-watch', 'btn-fight', 'btn-rematch']) $(id).addEventListener('click', lockLandscape);
   $('btn-cpu').addEventListener('click', () => openSelect('cpu'));
   $('btn-local').addEventListener('click', () => openSelect('local'));
   $('btn-watch').addEventListener('click', () => openSelect('watch'));
