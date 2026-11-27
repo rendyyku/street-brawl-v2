@@ -32,6 +32,14 @@ const SAMPLES = {
   ann_winner: ['announcer/winner.mp3'],
 };
 
+/** Meme voice lines per fighter (assets/audio/voice, see CREDITS.md): `<id>_<kind>.mp3`. */
+const VOICES = {
+  owi: ['ult', 'win', 'ko'],
+  ganjar: ['ult', 'ko'],
+  owo: ['ult', 'rush', 'win'],
+  reza: ['ult', 'rush', 'win'],
+};
+
 export const MUSIC = {
   battle: 'bgm/battle_rock.mp3',
   boss: 'bgm/battle_epic.mp3',
@@ -62,6 +70,7 @@ export class Sfx {
       this.musicBus.gain.value = this.volume.music;
       this.musicBus.connect(this.master);
       for (const files of Object.values(SAMPLES)) for (const f of files) this.load(f);
+      for (const [id, kinds] of Object.entries(VOICES)) for (const k of kinds) this.load(`voice/${id}_${k}.mp3`);
     }
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
   }
@@ -109,6 +118,26 @@ export class Sfx {
     src.playbackRate.value = 0.95 + Math.random() * 0.1;
     src.connect(this.sfxBus);
     src.start();
+  }
+
+  /** Fighter voice line (kind: ult | rush | win | ko). One at a time, so lines never overlap. */
+  voice(id, kind) {
+    if (!this.ctx || !VOICES[id]?.includes(kind)) return;
+    const buf = this.buffers.get(`voice/${id}_${kind}.mp3`);
+    if (!(buf instanceof AudioBuffer)) return;
+    try {
+      this.voiceSrc?.stop();
+    } catch {
+      // already stopped
+    }
+    const src = this.ctx.createBufferSource();
+    const g = this.ctx.createGain();
+    g.gain.value = 1.3;
+    src.buffer = buf;
+    src.connect(g);
+    g.connect(this.sfxBus);
+    src.start();
+    this.voiceSrc = src;
   }
 
   tone(freq, endFreq, dur, type = 'square', gain = 0.12, delay = 0) {

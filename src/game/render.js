@@ -213,6 +213,7 @@ export class GameRenderer {
         case 'rush':
           this.callout = { text: `ULTI 1 // ${ev.name}`, t: 0, color: F(ev.slot).theme.primary };
           this.sfx.play('rush');
+          this.sfx.voice(ev.id, 'rush');
           break;
         case 'ult':
           this.handleUlt(ev, F(ev.slot), engine);
@@ -220,6 +221,7 @@ export class GameRenderer {
         case 'ko':
           this.showComic(ev.double ? 'DOUBLE K.O.!!' : 'K.O.!!', 90, 110);
           this.sfx.play(ev.double ? 'ann_double_ko' : 'ann_ko');
+          if (!ev.double) this.sfx.voice(engine.fighters[1 - ev.winner]?.id, 'ko');
           this.impact = 4;
           this.fx.shake = 20;
           if (ev.perfect) setTimeout(() => this.showComic('PERFECT!!', 70, 90), 900);
@@ -232,6 +234,7 @@ export class GameRenderer {
             this.showComic(ev.winner < 0 ? 'DRAW!!' : 'WINNER!!!', 140, 96);
             this.sfx.play(ev.winner < 0 ? 'ann_draw' : 'ann_winner');
           }, 600);
+          if (ev.winner >= 0) setTimeout(() => this.sfx.voice(engine.fighters[ev.winner]?.id, 'win'), 1700);
           break;
         default:
           break;
@@ -300,6 +303,7 @@ export class GameRenderer {
       this.domainTarget = 1;
       this.darkTarget = 0.2;
       this.cutin = { slot: ev.slot, t: 0, name: ev.name };
+      this.sfx.voice(ev.id, 'ult');
       this.speedlines = 54;
     } else if (ev.phase === 'lunge') {
       this.cutin = null;
