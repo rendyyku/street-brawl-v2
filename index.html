@@ -2,25 +2,156 @@
 <html lang="id">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Street Brawl v2 — Fighter Showcase</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#07060f" />
+    <title>Street Brawl v2</title>
     <style>
-      :root { color-scheme: dark; }
-      body { margin: 0; background: #07060f; color: #e2e8f0; font: 14px system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; }
-      main { width: min(960px, 100vw - 16px); position: relative; }
-      canvas { width: 100%; height: auto; border-radius: 10px; display: block; background: #000; }
-      .bar { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
-      button { background: #1e1b3a; color: #e2e8f0; border: 1px solid #3b3566; border-radius: 8px; padding: 8px 14px; cursor: pointer; font-weight: 900; letter-spacing: 0.05em; }
-      button.on { background: #f97316; border-color: #f97316; color: #111; }
-      #tap { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,0.35); border-radius: 10px; font-weight: 900; font-size: 20px; pointer-events: none; }
+      :root { color-scheme: dark; --bg: #07060f; --panel: #141127; --line: #2e2852; --text: #e2e8f0; --muted: #94a3b8; --gold: #facc15; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 15px system-ui, sans-serif; overscroll-behavior: none; }
+      .screen { display: none; min-height: 100%; padding: 16px; }
+      .screen.active { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+      .hidden { display: none !important; }
+      h1 { font: italic 900 clamp(30px, 8vw, 84px) "Arial Black", system-ui; margin: 0; text-align: center; max-width: 100%; letter-spacing: -0.02em; background: linear-gradient(180deg, #fde047, #f97316 55%, #dc2626); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 0 #1c0a00); }
+      h2 { font: italic 900 28px "Arial Black", system-ui; margin: 0; }
+      .menu { display: grid; gap: 10px; width: min(360px, 100%); }
+      button { font: inherit; cursor: pointer; }
+      .big { padding: 16px; border-radius: 12px; border: 0; font: italic 900 20px "Arial Black", system-ui; color: #111; background: linear-gradient(135deg, #fde047, #f97316); }
+      .big.alt { background: linear-gradient(135deg, #67e8f9, #6366f1); color: #fff; }
+      .big.ghost { background: var(--panel); color: var(--text); border: 1px solid var(--line); }
+      .tip { color: var(--muted); font-size: 13px; text-align: center; max-width: 560px; line-height: 1.5; }
+      #roster { display: grid; grid-template-columns: repeat(6, minmax(0, 108px)); gap: 10px; }
+      .tile { background: var(--panel); border: 2px solid var(--line); border-radius: 12px; padding: 8px; color: var(--text); display: grid; gap: 4px; justify-items: center; }
+      .tile img { width: 100%; aspect-ratio: 1; border-radius: 8px; }
+      .tile b { font: italic 900 15px "Arial Black", system-ui; }
+      .tile small { color: var(--muted); font-size: 11px; }
+      .tile.p1 { border-color: #38bdf8; box-shadow: 0 0 0 2px #38bdf8; }
+      .tile.p2 { border-color: #f43f5e; box-shadow: 0 0 0 2px #f43f5e; }
+      .tile.p1.p2 { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
+      .vs { display: flex; gap: 16px; align-items: center; }
+      .pick { display: grid; justify-items: center; gap: 4px; width: 200px; text-align: center; }
+      .pick img { width: 96px; border-radius: 10px; border: 2px solid var(--line); }
+      .pick b { font: italic 900 18px "Arial Black", system-ui; }
+      .pick small { color: var(--muted); font-size: 11px; }
+      .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; align-items: center; }
+      .chip { padding: 8px 12px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--text); font-weight: 800; font-size: 13px; }
+      .chip.on { background: var(--gold); color: #111; border-color: var(--gold); }
+      #screen-battle { padding: 0; gap: 0; justify-content: flex-start; }
+      .arena { position: relative; width: min(100vw, calc((100vh - 170px) * 16 / 9)); max-width: 1280px; }
+      #game { width: 100%; height: auto; display: block; background: #000; }
+      .topbar { position: absolute; top: 6px; left: 50%; transform: translateX(-50%) translateY(56px); display: flex; gap: 6px; }
+      .topbar button { padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: rgba(10,8,22,0.8); color: var(--text); font-weight: 800; font-size: 11px; }
+      #result { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(5,3,10,0.6); }
+      #result .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; display: grid; gap: 12px; justify-items: center; }
+      #result img { width: 120px; border-radius: 12px; }
+      .controls { width: 100%; max-width: 900px; display: flex; justify-content: space-between; align-items: center; padding: 10px 18px calc(10px + env(safe-area-inset-bottom)); touch-action: none; user-select: none; -webkit-user-select: none; }
+      #stick { width: 130px; height: 130px; border-radius: 50%; background: radial-gradient(circle, #1f1a3a, #0e0b1e); border: 2px solid var(--line); display: grid; place-items: center; touch-action: none; }
+      #knob { width: 56px; height: 56px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #64748b, #1e293b); border: 2px solid rgba(255,255,255,0.4); pointer-events: none; }
+      #pad { display: grid; grid-template-columns: repeat(4, 58px); gap: 8px; touch-action: none; }
+      #pad button { height: 58px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); color: #fff; font: 900 13px system-ui; box-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+      #pad button.down { transform: scale(0.88); filter: brightness(1.35); }
+      #pad [data-btn=l] { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
+      #pad [data-btn=h] { background: linear-gradient(135deg, #f97316, #c2410c); }
+      #pad [data-btn=k] { background: linear-gradient(135deg, #22c55e, #15803d); }
+      #pad [data-btn=sp] { background: linear-gradient(135deg, #06b6d4, #0e7490); }
+      #pad [data-btn=u1] { background: linear-gradient(135deg, #0891b2, #7c3aed); }
+      #pad [data-btn=u2] { background: linear-gradient(135deg, #7c3aed, #db2777); grid-column: span 2; border-radius: 30px; }
+      .keys { color: var(--muted); font-size: 12px; text-align: center; padding: 4px 12px 10px; }
+      body.touch-hidden .controls { visibility: hidden; }
+      @media (hover: hover) and (pointer: fine) { .controls { display: none; } }
+      @media (hover: none) { .keys { display: none; } }
+      .rotate-hint { display: none; text-align: center; color: var(--gold); font-weight: 800; font-size: 13px; padding: 8px; }
+      /* Phone portrait: suggest landscape for a bigger arena */
+      @media (hover: none) and (orientation: portrait) {
+        .rotate-hint { display: block; }
+      }
+      /* Phone landscape: full-height arena, touch controls float over it */
+      @media (hover: none) and (orientation: landscape) and (max-height: 540px) {
+        #screen-battle { justify-content: center; }
+        .arena { width: min(100vw, 100vh * 16 / 9); }
+        .controls {
+          position: fixed; left: 0; right: 0; bottom: 0; max-width: none;
+          pointer-events: none; padding: 0 calc(14px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
+        }
+        #stick, #pad { pointer-events: auto; opacity: 0.72; }
+        #stick { width: 116px; height: 116px; }
+        #pad { grid-template-columns: repeat(4, 50px); gap: 6px; }
+        #pad button { height: 50px; }
+        .topbar { transform: translateX(-50%) translateY(40px); }
+      }
+      @media (max-width: 420px) {
+        #pad { grid-template-columns: repeat(4, 50px); }
+        #pad button { height: 50px; }
+        #stick { width: 112px; height: 112px; }
+        #roster { grid-template-columns: repeat(2, minmax(0, 140px)); }
+      }
     </style>
   </head>
   <body>
-    <main>
-      <canvas id="stage"></canvas>
-      <div id="tap">Klik di mana saja untuk menyalakan suara</div>
-      <div class="bar" id="fighters"></div>
-    </main>
-    <script type="module" src="src/demo.js"></script>
+    <section id="screen-title" class="screen active">
+      <h1>STREET BRAWL</h1>
+      <div class="tip">Mash <b>L</b> untuk auto-combo sampai launcher • tahan <b>atas</b> setelah launcher untuk kejar ke udara • meter 50% = <b>ULTI 1</b>, 100% = <b>ULTI 2</b></div>
+      <div class="menu">
+        <button class="big" id="btn-cpu">VS CPU</button>
+        <button class="big alt" id="btn-local">LOCAL 2P</button>
+        <button class="big ghost" id="btn-watch">CPU vs CPU</button>
+        <a class="big ghost" href="showcase.html" style="text-align:center;text-decoration:none">SHOWCASE ULTIMATE</a>
+      </div>
+    </section>
+
+    <section id="screen-select" class="screen">
+      <h2 id="select-title">VS CPU</h2>
+      <div class="vs">
+        <div class="pick"><img id="pick0-img" alt="" /><b id="pick0-name"></b><small id="pick0-ult"></small></div>
+        <b style="font: italic 900 32px 'Arial Black'; color: var(--gold)">VS</b>
+        <div class="pick"><img id="pick1-img" alt="" /><b id="pick1-name"></b><small id="pick1-ult"></small></div>
+      </div>
+      <div class="tip" id="slot-hint"></div>
+      <div id="roster"></div>
+      <div class="row"><span class="tip">Stage:</span><div class="row" id="stages"></div></div>
+      <div class="row" id="level-row">
+        <span class="tip">CPU:</span>
+        <button class="chip" data-level="easy">EASY</button>
+        <button class="chip on" data-level="normal">NORMAL</button>
+        <button class="chip" data-level="hard">HARD</button>
+      </div>
+      <div class="row">
+        <button class="big ghost" id="btn-select-back">KEMBALI</button>
+        <button class="big ghost" id="btn-swap">GANTI SLOT</button>
+        <button class="big" id="btn-fight">FIGHT!</button>
+      </div>
+    </section>
+
+    <section id="screen-battle" class="screen">
+      <div class="arena">
+        <canvas id="game"></canvas>
+        <div class="topbar"><button id="btn-quit">MENU</button></div>
+        <div id="result" class="hidden">
+          <div class="card">
+            <img id="result-img" alt="" />
+            <h2 id="result-name"></h2>
+            <div class="row">
+              <button class="big" id="btn-rematch">REMATCH</button>
+              <button class="big ghost" id="btn-reselect">PILIH KARAKTER</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="rotate-hint">📱↻ Putar HP ke landscape biar arena lebih besar</div>
+      <div class="controls">
+        <div id="stick"><div id="knob"></div></div>
+        <div id="pad">
+          <button data-btn="l">L</button>
+          <button data-btn="h">H</button>
+          <button data-btn="k">K</button>
+          <button data-btn="sp">SP</button>
+          <button data-btn="u1">ULT1</button>
+          <button data-btn="u2">ULT2</button>
+        </div>
+      </div>
+      <div class="keys">P1: <b>WASD</b> gerak • <b>J</b> L • <b>K</b> H • <b>L</b> Kick • <b>I</b> SP • <b>U</b> ULT1 • <b>O</b> ULT2 | P2 (Local): <b>Panah</b> + <b>Numpad 1-6</b> • Double-tap maju = dash</div>
+    </section>
+
+    <script type="module" src="src/game/main.js"></script>
   </body>
 </html>

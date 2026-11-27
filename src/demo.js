@@ -212,8 +212,9 @@ function stepActor(a) {
 }
 
 function update() {
-  world.frame += 1;
+  // Run this frame's script actions before advancing, so frame-0 actions (READY call) fire too
   for (const [t, fn] of script) if (t === world.frame) fn();
+  world.frame += 1;
   if (world.hitsTimer > 0) world.hitsTimer -= 1;
   for (const key of ['comic', 'callout']) {
     const c = world[key];

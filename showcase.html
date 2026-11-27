@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Street Brawl v2 — Fighter Showcase</title>
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; background: #07060f; color: #e2e8f0; font: 14px system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; }
+      main { width: min(960px, 100vw - 16px); position: relative; }
+      canvas { width: 100%; height: auto; border-radius: 10px; display: block; background: #000; }
+      .bar { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+      button { background: #1e1b3a; color: #e2e8f0; border: 1px solid #3b3566; border-radius: 8px; padding: 8px 14px; cursor: pointer; font-weight: 900; letter-spacing: 0.05em; }
+      button.on { background: #f97316; border-color: #f97316; color: #111; }
+      #tap { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,0.35); border-radius: 10px; font-weight: 900; font-size: 20px; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <canvas id="stage"></canvas>
+      <div id="tap">Klik di mana saja untuk menyalakan suara</div>
+      <div class="bar" id="fighters"></div>
+    </main>
+    <script type="module" src="src/demo.js"></script>
+  </body>
+</html>
