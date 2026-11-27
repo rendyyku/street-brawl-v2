@@ -689,7 +689,21 @@ export class Engine {
     const style = u.style;
     const SL = 52; // slashes/attacks phase length
     if (t < SL) {
-      if (style === 'inferno') {
+      if (style === 'kripto') {
+        // Phase A: crypto coin rain; phase B: a parade of supercars in every colour
+        if (t < 24) {
+          if (t % 6 === 0) {
+            this.emit('fx', { fx: 'coinrain', i: t / 6, x: opp.x, y: GROUND, slot: f.slot });
+            f.ultPose = (t / 6) % 2 ? 'powerup' : 'taunt';
+          }
+          if (t % 6 === 5) this.ultHit(f, opp, 2, 12, { stop: 2 });
+        } else if ((t - 24) % 7 === 0) {
+          const i = (t - 24) / 7;
+          this.emit('fx', { fx: 'carparade', i, dir: i % 2 ? -1 : 1, x: opp.x, y: GROUND, slot: f.slot });
+          f.ultPose = 'taunt';
+          this.ultHit(f, opp, 2, 16, { stop: 2 });
+        }
+      } else if (style === 'inferno') {
         // Burning palm fronds rain down on the opponent
         if (t % 6 === 0) {
           this.emit('fx', { fx: 'frond', i: t / 6, x: opp.x + (((t / 6) % 3) - 1) * 45, y: GROUND - 60, slot: f.slot });

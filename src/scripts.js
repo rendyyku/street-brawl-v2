@@ -130,6 +130,16 @@ function ultimateAttack(k) {
         A.hidden = i % 2 === 0;
       }]);
     }
+  } else if (F.ultStyle === 'kripto') {
+    for (let i = 0; i < 8; i++) {
+      out.push([i * 6, () => {
+        k.burst(D.x + ((i % 3) - 1) * 120, 0, 'coin', 10, { speed: 3, g: 0.55, size: 1.6, colors: ['#facc15'] });
+        k.burst(D.x, k.GROUND - 40, 'candle', 4, { up: true, speed: 9, colors: ['#22c55e', '#4ade80'] });
+        k.pose(A, i % 2 ? 'powerup' : 'taunt', { pop: 1.08 });
+        k.sfx('coin');
+      }]);
+      out.push([i * 6 + 5, () => k.hit(2, { stop: 2, color: '#facc15' })]);
+    }
   } else if (F.ultStyle === 'inferno') {
     for (let i = 0; i < 8; i++) {
       out.push([i * 6, () => {

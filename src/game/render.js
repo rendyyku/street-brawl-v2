@@ -24,6 +24,7 @@ const PROJECTILE_STYLE = {
   bicycle: { kind: 'bicycle', color: '#facc15', glow: '#f59e0b' },
   notif: { kind: 'notif', color: '#dc2626', glow: '#facc15' },
   lunch: { kind: 'lunch', color: '#f97316', glow: '#fde68a' },
+  coin: { kind: 'coin', color: '#facc15', glow: '#fef08a' },
 };
 
 function load(src) {
@@ -40,7 +41,53 @@ export async function loadFighterArt(id) {
   const [A, B, ult, cutin, domain, portrait] = await Promise.all(
     ['sheetA', 'sheetB', 'ultimate', 'cutin', 'domain', 'portrait'].map((n) => load(`${base}/${n}.webp`))
   );
-  return { A, B, ult, cutin, domain, portrait };
+  const art = { A, B, ult, cutin, domain, portrait };
+  if (id === 'timothy') {
+    const car = await load(`${base}/car.webp`);
+    if (car) art.cars = tintCars(car);
+  }
+  return art;
+}
+
+/** One supercar sprite -> six paint jobs ("McLaren lu warna apa, bos?"). Pixel recolour works on every browser. */
+const CAR_PAINTS = [null, [0, 0, 0.12], [0, 0, 0.92], [275, 0.75, 0.5], [140, 0.75, 0.42], [210, 0.85, 0.5]];
+
+function tintCars(img) {
+  const out = [];
+  for (const paint of CAR_PAINTS) {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    if (paint) {
+      const data = g.getImageData(0, 0, c.width, c.height);
+      const d = data.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i] / 255;
+        const gg = d[i + 1] / 255;
+        const b = d[i + 2] / 255;
+        const max = Math.max(r, gg, b);
+        const min = Math.min(r, gg, b);
+        const l = (max + min) / 2;
+        const s = max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1));
+        // Only the orange paint (saturated warm pixels) is repainted; outlines, glass and lights stay
+        if (d[i + 3] < 10 || s < 0.45 || r < gg || r < b) continue;
+        const [h, sat, light] = paint;
+        const L = Math.min(1, Math.max(0, light + (l - 0.55) * 0.6));
+        const C = (1 - Math.abs(2 * L - 1)) * sat;
+        const X = C * (1 - Math.abs(((h / 60) % 2) - 1));
+        const m = L - C / 2;
+        const [r1, g1, b1] = h < 60 ? [C, X, 0] : h < 120 ? [X, C, 0] : h < 180 ? [0, C, X] : h < 240 ? [0, X, C] : h < 300 ? [X, 0, C] : [C, 0, X];
+        d[i] = (r1 + m) * 255;
+        d[i + 1] = (g1 + m) * 255;
+        d[i + 2] = (b1 + m) * 255;
+      }
+      g.putImageData(data, 0, 0);
+    }
+    out.push(c);
+  }
+  return out;
 }
 
 export async function loadStage(id) {
@@ -74,6 +121,7 @@ export class GameRenderer {
     this.domainOwner = 0;
     this.cutin = null;
     this.impact = 0;
+    this.cars = [];
     this.blackout = 0;
     this.speedlines = 0;
     this.comboShow = [null, null];
@@ -102,6 +150,10 @@ export class GameRenderer {
         case 'move': {
           const v = this.view[ev.slot];
           v.smear = ev.smear;
+          if (ev.move === 'spF' && engine.fighters[ev.slot]?.id === 'timothy') {
+            this.callout = { text: 'McLAREN LU WARNA APA BOS?', t: 0, color: '#f97316' };
+            this.sfx.play('rev');
+          }
           if (ev.smear >= 3) this.sfx.play('whoosh');
           break;
         }
@@ -200,6 +252,17 @@ export class GameRenderer {
       this.fx.spawn('burst', ev.x, ev.y, 1, { kind, count: 8, colors: [T.primary, T.secondary, T.core] });
       if (ev.style === 'laps') this.speedlines = 6;
       this.sfx.play(ev.style === 'laps' ? 'whoosh' : 'slash');
+    } else if (ev.fx === 'coinrain') {
+      for (let k = 0; k < 3; k++) {
+        this.fx.spawn('burst', ev.x - 160 + k * 160, -30, 1, { kind: 'coin', count: 8, speed: 3, g: 0.55, size: 1.6, life: 60, colors: ['#facc15'] });
+      }
+      this.fx.spawn('burst', ev.x, ev.y - 40, 1, { kind: 'candle', count: 5, up: true, speed: 9, colors: ['#22c55e', '#4ade80'] });
+      this.sfx.play('coin');
+    } else if (ev.fx === 'carparade') {
+      // A supercar crosses the whole screen; each one has a different paint job
+      this.cars.push({ x: ev.dir > 0 ? -260 : 1220, y: ev.y, vx: ev.dir * 34, i: ev.i, life: 60 });
+      this.showComic(['WARNA APA BOS?', 'YANG HITAM?', 'PUTIH?', 'UNGU?', 'HIJAU?', 'BIRU?'][ev.i % 6], 22, 44);
+      this.sfx.play('rev');
     } else if (ev.fx === 'frond') {
       this.fx.spawn('frond', ev.x, ev.y, 1, {});
       this.fx.spawn('burst', ev.x, ev.y - 80, 1, { kind: 'ember', count: 10, colors: ['#f97316', '#facc15', '#ef4444'] });
@@ -253,6 +316,11 @@ export class GameRenderer {
       this.fx.spawn('burst', ev.x, GROUND - 100, 1, { kind: ev.id === 'ganjar' ? 'confetti' : T.particle, count: 40, speed: 14, colors: [T.primary, T.secondary, T.core, '#facc15'] });
       this.focus(ev.x, 280, 1.2, 50);
       this.sfx.play('explosion');
+      if (ev.id === 'timothy') {
+        this.fx.spawn('pillar', ev.x, GROUND, 1, { color: '#22c55e' });
+        this.fx.spawn('burst', ev.x, GROUND - 60, 1, { kind: 'coin', count: 40, speed: 16, size: 1.4, colors: ['#facc15'] });
+        setTimeout(() => this.showComic('TO THE MOON!!', 80, 92), 250);
+      }
       if (ev.id === 'reza') {
         // Signature finish: the whole screen is "blackened" by the verdict
         this.blackout = 80;
@@ -279,6 +347,11 @@ export class GameRenderer {
   tick(engine) {
     this.frame += 1;
     this.fx.update();
+    for (const c of this.cars) {
+      c.x += c.vx;
+      c.life -= 1;
+    }
+    this.cars = this.cars.filter((c) => c.life > 0);
     if (this.impact > 0) this.impact -= 1;
     if (this.speedlines > 0) this.speedlines -= 1;
     for (const key of ['comic', 'callout']) {
@@ -363,6 +436,11 @@ export class GameRenderer {
     ctx.ellipse(f.x, GROUND + 6, 58 * air, 13 * air, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    // McLaren dash: the fighter "becomes" the car while it drives
+    if (f.state === 'attack' && f.move === 'spF' && art.cars && f.moveFrame >= 8 && f.moveFrame < 28) {
+      this.drawCar(art.cars[0], f.x, f.y, f.facing);
+      return;
+    }
     if (f.strip && art.ult) {
       const img = art.ult;
       const idx = Math.min(5, Math.floor(f.stripFrame / 6));
@@ -386,6 +464,18 @@ export class GameRenderer {
     if (flash) ctx.filter = 'brightness(2.2)';
     else if (f.invuln > 0 && f.state === 'getup' && this.frame % 4 < 2) ctx.globalAlpha = 0.6;
     this.drawCell(art, v.pose, f.x, f.y, f.facing, v.rot, 1);
+    ctx.restore();
+  }
+
+  drawCar(img, x, y, facing, alpha = 1) {
+    const ctx = this.ctx;
+    const w = 300;
+    const h = w * (img.height / img.width);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y + 4);
+    ctx.scale(facing, 1);
+    ctx.drawImage(img, -w / 2, -h, w, h);
     ctx.restore();
   }
 
@@ -666,6 +756,11 @@ export class GameRenderer {
     const order = engine.fighters[0].state === 'attack' || engine.fighters[0].state === 'ult' ? [1, 0] : [0, 1];
     for (const i of order) this.drawFighter(engine.fighters[i], i);
     for (const p of engine.projectiles) this.drawProjectile(p);
+    for (const c of this.cars) {
+      const owner = engine.fighters.find((f) => f.id === 'timothy');
+      const art = owner && this.art.timothy;
+      if (art?.cars) this.drawCar(art.cars[c.i % art.cars.length], c.x, c.y, c.vx > 0 ? 1 : -1);
+    }
     this.fx.draw(ctx, W, H);
     ctx.restore();
 

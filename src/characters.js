@@ -111,4 +111,22 @@ FIGHTERS.owo = {
   ultStyle: 'inferno',
 };
 
-export const FIGHTER_ORDER = ['rendy', 'nadia', 'owi', 'ganjar', 'reza', 'owo'];
+FIGHTERS.timothy = {
+  id: 'timothy',
+  name: 'TIMOTHY',
+  title: 'King Kripto',
+  theme: {
+    primary: '#facc15',
+    secondary: '#22c55e',
+    core: '#fefce8',
+    dark: '#020a06',
+    particle: 'coin',
+    slashColors: ['#facc15', '#22c55e'],
+  },
+  move: { dashSpeed: 16, gravity: 0.95, jump: -19, approach: 'sprint' },
+  rushName: 'BULL RUN RUSH',
+  ultName: 'KING KRIPTO',
+  ultStyle: 'kripto',
+};
+
+export const FIGHTER_ORDER = ['rendy', 'nadia', 'owi', 'ganjar', 'reza', 'owo', 'timothy'];

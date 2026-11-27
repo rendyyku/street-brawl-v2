@@ -26,6 +26,27 @@ export function drawThemed(ctx, kind, r, color, token) {
     ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(-r * 0.3, -r * 0.1, r * 0.6, r * 0.2);
+  } else if (kind === 'coin') {
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#a16207';
+    ctx.lineWidth = Math.max(1.5, r * 0.12);
+    ctx.stroke();
+    ctx.fillStyle = '#fef9c3';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rr = i % 2 ? r * 0.16 : r * 0.38;
+      const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.fill();
+  } else if (kind === 'candle') {
+    // Green price candle with wick
+    ctx.fillStyle = color;
+    ctx.fillRect(-r * 0.05, -r * 1.3, r * 0.1, r * 2.6);
+    ctx.fillRect(-r * 0.35, -r * 0.8, r * 0.7, r * 1.6);
   } else if (kind === 'note') {
     // Music note (joget / "Oke Gas")
     ctx.beginPath();

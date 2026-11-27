@@ -86,6 +86,15 @@ export class Sfx {
 
   play(name) {
     if (!this.ctx) return;
+    if (name === 'rev') {
+      this.revSynth(0);
+      return;
+    }
+    if (name === 'coin') {
+      this.tone(1975, 1975, 0.05, 'square', 0.08, 0);
+      this.tone(2637, 2637, 0.12, 'square', 0.08, 0.05);
+      return;
+    }
     if (name.startsWith('ult_')) {
       this.stinger(name.slice(4));
       this.play('explosion');
@@ -128,6 +137,11 @@ export class Sfx {
       [0, 0.14, 0.28].forEach((d) => this.tone(1240, 900, 0.1, 'square', 0.12, d));
       this.tone(98, 196, 0.8, 'sawtooth', 0.16, 0.42);
       this.tone(147, 294, 0.8, 'sawtooth', 0.1, 0.42);
+    } else if (id === 'timothy') {
+      // Cash register "ka-ching" into a supercar engine rev
+      this.tone(2637, 2637, 0.06, 'square', 0.12, 0);
+      this.tone(3520, 3520, 0.25, 'triangle', 0.12, 0.07);
+      this.revSynth(0.35);
     } else if (id === 'owo') {
       // Upbeat "joget" dance riff over a fire roar
       [392, 523, 659, 523, 784, 659, 880].forEach((f, i) => this.tone(f, f, 0.1, 'square', 0.1, i * 0.08));
@@ -147,6 +161,30 @@ export class Sfx {
       [880, 1174, 987, 1318, 1760, 1568].forEach((f, i) => this.tone(f, f, 0.045, 'square', 0.1, i * 0.04));
       this.tone(140, 45, 0.6, 'sawtooth', 0.2, 0.26);
     }
+  }
+
+  /** Supercar engine rev: rising sawtooth through a low-pass sweep. */
+  revSynth(delay = 0) {
+    if (!this.ctx) return;
+    const t0 = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator();
+    const f = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(70, t0);
+    o.frequency.exponentialRampToValueAtTime(260, t0 + 0.45);
+    o.frequency.exponentialRampToValueAtTime(120, t0 + 0.7);
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(600, t0);
+    f.frequency.exponentialRampToValueAtTime(2400, t0 + 0.45);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.16, t0 + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.75);
+    o.connect(f);
+    f.connect(g);
+    g.connect(this.sfxBus);
+    o.start(t0);
+    o.stop(t0 + 0.8);
   }
 
   async music(key) {

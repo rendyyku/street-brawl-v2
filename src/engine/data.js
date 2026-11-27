@@ -196,15 +196,34 @@ export const FIGHTER_MOVES = {
     },
     u2: { name: 'SAWIT INFERNO', style: 'inferno' },
   },
+  timothy: {
+    sp: {
+      name: 'TO THE MOON COIN', pose: [[0, 'charge'], [10, 'blast']], startup: 12, active: 2, recovery: 16,
+      projectile: { kind: 'coin', speed: 12, y: -110, damage: 68, hitstun: 20, blockstun: 11, pushback: 9, radius: 32 }, meter: 8,
+    },
+    spF: {
+      name: 'McLAREN DASH', car: true, pose: [[0, 'taunt'], [8, 'dash']], startup: 10, active: 16, recovery: 12,
+      hitbox: { x: -40, y: -120, w: 190, h: 112 }, damage: 80, hitstun: 22, blockstun: 12, pushback: 14, hitstop: 8,
+      level: 'mid', knockdown: true, lunge: { vx: 18, from: 8, to: 24 }, cancel: ['u1', 'u2'], meter: 9, smear: 0, fx: 'car',
+    },
+    u1: {
+      name: 'BULL RUN RUSH', pose: [[0, 'dash'], [6, 'rush'], [12, 'hp'], [16, 'rush'], [22, 'launcher']],
+      startup: 6, active: 28, recovery: 16, cost: ULTI1_COST, invuln: 8,
+      hitbox: { x: 10, y: -145, w: 115, h: 130 }, damage: 22, hitstun: 22, blockstun: 9, pushback: 2, hitstop: 3,
+      level: 'mid', multi: { count: 7, interval: 4 }, lunge: { vx: 12, from: 0, to: 8 }, finisher: { launch: [4, -16] }, smear: 4,
+    },
+    u2: { name: 'KING KRIPTO', style: 'kripto' },
+  },
 };
 
 /** Movement feel per fighter. */
 export const FIGHTER_STATS = {
   rendy: { hp: 1000, walk: 4.6, back: 3.8, dash: 13, gravity: 0.95, jump: -18.5, power: 1.05 },
-  nadia: { hp: 980, walk: 4.9, back: 4.2, dash: 12, gravity: 0.82, jump: -19, power: 1.06 },
-  owi: { hp: 1080, walk: 3.6, back: 3.0, dash: 9, gravity: 1.12, jump: -17.5, power: 1.07 },
-  ganjar: { hp: 960, walk: 5.8, back: 4.6, dash: 18, gravity: 1.0, jump: -19, power: 1.0 },
+  nadia: { hp: 980, walk: 4.9, back: 4.2, dash: 12, gravity: 0.82, jump: -18, power: 1.06 },
+  owi: { hp: 1040, walk: 3.6, back: 3.0, dash: 9, gravity: 1.12, jump: -17.5, power: 1.0 },
+  ganjar: { hp: 960, walk: 5.8, back: 4.6, dash: 18, gravity: 1.0, jump: -18.5, power: 1.0 },
   owo: { hp: 1040, walk: 4.0, back: 3.3, dash: 12, gravity: 0.98, jump: -17.5, power: 1.02 },
+  timothy: { hp: 1000, walk: 4.6, back: 4.0, dash: 14, gravity: 0.95, jump: -18.5, power: 1.05 },
   reza: { hp: 1000, walk: 4.2, back: 3.4, dash: 11, gravity: 1.05, jump: -18, power: 0.98 },
 };
 
