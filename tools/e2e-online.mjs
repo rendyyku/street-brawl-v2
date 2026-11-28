@@ -28,6 +28,7 @@ const page = async (name) => {
 
 const a = await page('A');
 await a.goto(`${base}?debug`);
+await a.click('#boot-start', { timeout: 60000, force: true });
 await a.click('#btn-online');
 await a.waitForFunction(() => !document.querySelector('#online-menu').classList.contains('hidden'));
 await a.click('#btn-create');
@@ -38,6 +39,7 @@ await a.screenshot({ path: '.work/e2e_lobby.png' });
 
 const b = await page('B');
 await b.goto(`${base}?debug&room=${code}`);
+await b.click('#boot-start', { timeout: 60000, force: true });
 await Promise.all([a, b].map((p) => p.waitForSelector('#screen-select.active')));
 await a.click('#roster .tile:nth-child(3)'); // OWI
 await b.click('#roster .tile:nth-child(7)'); // TIMOTHY
@@ -75,7 +77,8 @@ console.log('B', await info(b));
 console.log('errors', errors.length ? errors : 'none');
 
 // Peer quits: the other side must be told
-await b.click('#btn-quit');
+await b.click('#btn-quit'); // opens the pause menu
+await b.click('#btn-pause-quit');
 await a.waitForFunction(() => document.querySelector('#result-name').textContent === 'LAWAN KELUAR', null, { timeout: 5000 });
 console.log('A after B quit:', await a.textContent('#result-name'));
 await browser.close();

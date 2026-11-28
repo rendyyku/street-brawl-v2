@@ -88,7 +88,7 @@ export class Input {
         btn.setPointerCapture?.(e.pointerId);
         this.touch[key] = true;
         btn.classList.add('down');
-        navigator.vibrate?.(10);
+        if (this.vibrate !== false) navigator.vibrate?.(10);
       };
       const off = (e) => {
         e.preventDefault();

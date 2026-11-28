@@ -35,6 +35,7 @@ stale, so run `node tools/stamp.mjs` before committing changes to `src/`.
 | `src/characters.js` | `FIGHTERS[id]` (name, title, theme colours, particle kind, ult names/style) and `FIGHTER_ORDER` (roster order). Its `move` field is only used by the showcase |
 | `src/game/render.js` | Game renderer: pose map `POSE`, projectile drawings, event -> VFX/audio (`handle`, `handleFx`, `handleUlt`), HUD |
 | `src/game/main.js`, `input.js`, `ai.js` | Screens, keyboard/touch input, arcade AI |
+| `src/game/ui.js` | Boot loader (preload + "tap to start"), title lineup, select-screen panels, VS loading screen, settings, result stats |
 | `src/fx.js` | Particle/VFX layer (`spawn` types) and `drawThemed` particle shapes |
 | `src/audio.js` | `SAMPLES` (CC0 files), `MUSIC`, synth `stinger(id)` per fighter, `revSynth` |
 | `src/demo.js`, `src/scripts.js` | Scripted showcase (showcase.html) |
@@ -42,7 +43,8 @@ stale, so run `node tools/stamp.mjs` before committing changes to `src/`.
 | `src/net/client.js` | WebSocket client for the online lobby (`/ws`) |
 | `server/server.mjs` | Node server: static files (whitelist: `src/`, `assets/`, the pages) + rooms, quick match, input relay |
 | `deploy/` | VM deployment: `setup.sh` (Node + Caddy + systemd), `update.sh`, `DEPLOY.md` (owner guide, Indonesian) |
-| `assets/fighters/<id>/` | `sheetA.webp`, `sheetB.webp`, `ultimate.webp`, `cutin.webp`, `domain.webp`, `portrait.webp` (+ optional props, e.g. `car.webp`) |
+| `assets/fighters/<id>/` | `sheetA.webp`, `sheetB.webp`, `ultimate.webp`, `cutin.webp`, `domain.webp`, `portrait.webp`, `splash.webp` (VS/select/title key art), `intro.webp` (6-frame round-1 entrance) (+ optional props, e.g. `car.webp`) |
+| `assets/ui/` | `menu_bg.webp`, `vs_bg.webp`, `emblem.webp` (Codex, see `.work/gen_loading_art.py`) |
 | `assets/stages/` | `<stage>_far.webp` + `<stage>_mid.webp` |
 | `assets/audio/` | `sfx/`, `bgm/`, `announcer/` + `CREDITS.md` |
 | `tools/` | `process_sprite.py`, `make_refs.py`, `sim.mjs`, `winrate.mjs`, `isolate.mjs`, `ult-preview.html`, `e2e-online.mjs` |
@@ -97,6 +99,11 @@ groups of people. Never identify a person from a face — use the name the owner
      release, full beam/finisher, victory.
    - **Domain**: 1536x864 full-screen backdrop for ULTI 2, flat floor area in the bottom 15%, no people/text.
    - Optional **prop** (e.g. a vehicle) on magenta.
+   - **Splash** (image `<id>_sheet_ref.png`): 1024x1536 full-body VERSUS-screen key art on magenta, facing right,
+     effects hugging the body, margin on every side. Used by the title lineup, select panel, VS screen and results.
+   - **Intro strip** (images `<id>_sheet_ref.png`, `nadia_ultimate_ref.png`): 1x6 frames like the ultimate strip,
+     a pre-fight entrance ending in the fighting stance (plays during the round-1 intro).
+   Prompt templates for both: `.work/gen_loading_art.py`.
 4. **Process**:
    ```bash
    D=assets/fighters/<id>; mkdir -p $D
@@ -106,6 +113,8 @@ groups of people. Never identify a person from a face — use the name the owner
    python tools/process_sprite.py cutin  .work/<id>_cutin.png   $D/cutin.webp
    python tools/process_sprite.py domain .work/<id>_domain.png  $D/domain.webp
    python tools/process_sprite.py prop   .work/<id>_car.png     $D/car.webp      # optional
+   python tools/process_sprite.py prop   .work/<id>_splash.png  $D/splash.webp --size 640
+   python tools/process_sprite.py strip  .work/<id>_intro.png   $D/intro.webp
    ```
 5. **Code** (copy the latest fighter as a template — e.g. search for `timothy`):
    - `src/characters.js`: add `FIGHTERS.<id>` (theme, particle, rushName, ultName, ultStyle) and append to `FIGHTER_ORDER`.
@@ -114,6 +123,9 @@ groups of people. Never identify a person from a face — use the name the owner
      emits `fx` events + `ultHit(...)`; draw it in `handleFx()` (render.js); mirror it in `ultimateAttack()` (scripts.js) for the showcase.
    - New projectile kind: `PROJECTILE_STYLE` + a branch in `drawProjectile()`. New particle: `drawThemed()` in fx.js.
    - Stinger: a branch in `stinger(id)` in `src/audio.js`.
+   - Sounds: a `KITS.<id>` entry in `src/audio.js` (`sp`, `proj`, `hit`, `rush`, `ult`, `fx` -> files in
+     `assets/audio/sfx/`) and voice lines in `VOICES.<id>` (`select`, `intro`, `sp`, `rush`, `ult`, `combo`,
+     `hurt`, `win`, `ko`). See section 5.
    - Add the id to the ULTI 2 loop in `tests/engine.test.mjs`; widen `#roster` columns in `index.html`.
 6. **Verify**: `npm test`; `node tools/sim.mjs <id>` (all rows end in `over`); `node tools/winrate.mjs`
    (aim 40-60%; use `tools/isolate.mjs` to find the cause); screenshot
@@ -133,6 +145,15 @@ launcher jump-cancel chase; armor + high power makes heavy fighters dominate.
 - Register samples in `SAMPLES` (`src/audio.js`); several files per key = random variation. Play with
   `sfx.play('<key>')` from `handle()` in render.js.
 - Per-fighter ultimate stingers are synthesized (`stinger(id)`), using `tone()`/`revSynth()`.
+- **Per-fighter kits** (`KITS` in `src/audio.js`): each fighter's specials, projectiles, strong hits, ULTI 1 and
+  ultimate effects get their own CC0 layer (keyboard for Rendy, bells for Nadia, steel for OWI, bicycle for Ganjar,
+  blades and war horn for Reza, fire for OWO, coins and an engine for Timothy). Build/cut list: `.work/build_sfx.py`
+  (sources downloaded to `.work/sfx_dl/` by `.work/oga_fetch.py`, which only accepts pages licensed CC0).
+- **Voice lines** (`VOICES`, `assets/audio/voice/`, NOT CC0, parody): sourced from myinstants and short YouTube
+  clips; find the exact words with Whisper word timestamps (`.work/transcribe_dir.py`) and cut with
+  `.work/build_voice2.py`. Record every clip in `assets/audio/CREDITS.md`. Skip clips about legal cases or
+  accusations, insults at other people/groups, and sexual content.
+- Volumes (master/music/sfx/voice) are user settings persisted in localStorage (`Sfx.setVolume`).
 - Headless browsers cannot decode audio at all — audio must be checked by a human in a real browser.
 
 ## 6. Online (rollback netcode)

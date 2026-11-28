@@ -4,7 +4,7 @@
  * domain backdrops, cut-ins and camera moves. Purely visual — no game logic here.
  */
 import { FIGHTERS } from '../characters.js';
-import { GROUND, H, MAX_METER, ULTI1_COST, W } from '../engine/data.js';
+import { GROUND, H, MAX_METER, TICK, ULTI1_COST, W } from '../engine/data.js';
 import { drawComicText, drawThemed, FxLayer } from '../fx.js';
 
 const SPRITE = 216;
@@ -38,10 +38,10 @@ function load(src) {
 
 export async function loadFighterArt(id) {
   const base = `assets/fighters/${id}`;
-  const [A, B, ult, cutin, domain, portrait] = await Promise.all(
-    ['sheetA', 'sheetB', 'ultimate', 'cutin', 'domain', 'portrait'].map((n) => load(`${base}/${n}.webp`))
+  const [A, B, ult, cutin, domain, portrait, intro] = await Promise.all(
+    ['sheetA', 'sheetB', 'ultimate', 'cutin', 'domain', 'portrait', 'intro'].map((n) => load(`${base}/${n}.webp`))
   );
-  const art = { A, B, ult, cutin, domain, portrait };
+  const art = { A, B, ult, cutin, domain, portrait, intro };
   if (id === 'timothy') {
     const car = await load(`${base}/car.webp`);
     if (car) art.cars = tintCars(car);
@@ -126,6 +126,7 @@ export class GameRenderer {
     this.blackout = 0;
     this.speedlines = 0;
     this.comboShow = [null, null];
+    this.stats = [0, 1].map(() => ({ hits: 0, damage: 0, maxCombo: 0, ults: 0 }));
     this.cam = { x: W / 2, y: H / 2, zoom: 1, tz: 1, hold: 0, fx: W / 2, fy: H / 2 };
     this.frame = 0;
   }
@@ -141,6 +142,7 @@ export class GameRenderer {
       const F = (slot) => FIGHTERS[engine.fighters[slot]?.id] || FIGHTERS.rendy;
       switch (ev.type) {
         case 'round':
+          this.hurried = false;
           this.showComic(ev.final ? 'FINAL ROUND!' : `ROUND ${ev.round}`, 60, 84);
           this.sfx.play(ev.final ? 'ann_final' : `ann_round_${Math.min(3, ev.round)}`);
           break;
@@ -159,9 +161,13 @@ export class GameRenderer {
           if (ev.move === 'spF' && engine.fighters[ev.slot]?.id === 'timothy') {
             this.callout = { text: 'McLAREN LU WARNA APA BOS?', t: 0, color: '#f97316' };
             this.sfx.play('rev');
+            this.sfx.voice('timothy', 'car');
           }
           if (ev.smear >= 3) this.sfx.play('whoosh');
-          if (ev.move === 'sp' || ev.move === 'spF') this.sfx.voice(engine.fighters[ev.slot]?.id, 'sp', true);
+          if (ev.move === 'sp' || ev.move === 'spF') {
+            this.sfx.kit(engine.fighters[ev.slot]?.id, 'sp');
+            this.sfx.voice(engine.fighters[ev.slot]?.id, 'sp', true);
+          }
           break;
         }
         case 'hit': {
@@ -176,7 +182,15 @@ export class GameRenderer {
             this.focus(ev.x, 240, 1.12, 26);
           }
           this.comboShow[ev.atk] = { n: ev.combo, t: 90 };
+          const st = this.stats[ev.atk];
+          st.hits += 1;
+          st.damage += ev.damage || 0;
+          st.maxCombo = Math.max(st.maxCombo, ev.combo || 0);
           this.sfx.play(ev.big ? 'hit_heavy' : ev.combo > 6 ? 'hit_critical' : 'hit_light');
+          // Signature layer: every strong hit sounds like its owner (steel for OWI, coins for Timothy...)
+          if (ev.big || ev.fx === 'launch' || (ev.ult && ev.combo % 3 === 0)) this.sfx.kit(ev.id, 'hit', 0.8);
+          if (ev.combo === 8) this.sfx.voice(ev.id, 'combo', true);
+          else if (ev.big && !ev.ult && Math.random() < 0.4) this.sfx.voice(engine.fighters[ev.slot]?.id, 'hurt', true);
           break;
         }
         case 'block':
@@ -192,10 +206,12 @@ export class GameRenderer {
           this.fx.spawn('shockwave', ev.x, GROUND, 1, { color: '#facc15', shake: 14 });
           this.impact = 2;
           this.sfx.play('slam');
+          this.sfx.play('bodyfall');
           break;
         case 'land':
           this.fx.spawn('dust', ev.x, GROUND, 1, { big: ev.heavy });
-          if (ev.heavy) this.sfx.play('stomp');
+          if (ev.heavy) this.sfx.play('bodyfall');
+          else this.sfx.play('step', 0.6);
           break;
         case 'jump':
         case 'dash':
@@ -207,7 +223,7 @@ export class GameRenderer {
           this.handleFx(ev, F(ev.slot), engine);
           break;
         case 'projectile':
-          this.sfx.play('fireball');
+          if (!this.sfx.kit(engine.fighters[ev.slot]?.id, 'proj')) this.sfx.play('fireball');
           break;
         case 'projectile_hit': {
           const st = PROJECTILE_STYLE[ev.kind] || PROJECTILE_STYLE.code;
@@ -219,7 +235,9 @@ export class GameRenderer {
           break;
         case 'rush':
           this.callout = { text: `ULTI 1 // ${ev.name}`, t: 0, color: F(ev.slot).theme.primary };
+          this.stats[ev.slot].ults += 1;
           this.sfx.play('rush');
+          this.sfx.kit(ev.id, 'rush');
           this.sfx.voice(ev.id, 'rush');
           break;
         case 'ult':
@@ -228,6 +246,8 @@ export class GameRenderer {
         case 'ko':
           this.showComic(ev.double ? 'DOUBLE K.O.!!' : 'K.O.!!', 90, 110);
           this.sfx.play(ev.double ? 'ann_double_ko' : 'ann_ko');
+          this.sfx.play('bodyfall');
+          setTimeout(() => this.sfx.play('crowd', 0.8), 350);
           if (!ev.double) setTimeout(() => this.sfx.voice(engine.fighters[1 - ev.winner]?.id, 'ko'), 450);
           this.impact = 4;
           this.fx.shake = 20;
@@ -235,12 +255,15 @@ export class GameRenderer {
           break;
         case 'timeover':
           this.showComic('TIME OVER', 90, 90);
+          this.sfx.play('ann_timeover');
           break;
         case 'match':
           setTimeout(() => {
             this.showComic(ev.winner < 0 ? 'DRAW!!' : 'WINNER!!!', 140, 96);
             this.sfx.play(ev.winner < 0 ? 'ann_draw' : 'ann_winner');
+            this.sfx.play('applause', 0.7);
           }, 600);
+          setTimeout(() => this.sfx.play('jingle_win', 0.8), 1300);
           if (ev.winner >= 0) setTimeout(() => this.sfx.voice(engine.fighters[ev.winner]?.id, 'win'), 1700);
           break;
         default:
@@ -254,6 +277,7 @@ export class GameRenderer {
     if (ev.fx === 'blink') {
       this.fx.spawn('burst', ev.x, ev.y, 1, { kind: 'code', count: 14, colors: [T.primary, T.secondary] });
       this.sfx.play('whoosh');
+      this.sfx.kit(engine.fighters[ev.slot]?.id, 'fx', 0.8);
     } else if (ev.fx === 'bigslash') {
       const angles = [-0.6, 0.5, -0.2, 0.9];
       const ang = ev.style === 'laps' ? 0.05 * (ev.i % 2 ? 1 : -1) : angles[ev.i % 4];
@@ -262,6 +286,7 @@ export class GameRenderer {
       this.fx.spawn('burst', ev.x, ev.y, 1, { kind, count: 8, colors: [T.primary, T.secondary, T.core] });
       if (ev.style === 'laps') this.speedlines = 6;
       this.sfx.play(ev.style === 'laps' ? 'whoosh' : 'slash');
+      if (ev.i % 2 === 0) this.sfx.kit(engine.fighters[ev.slot]?.id, 'fx', 0.8);
     } else if (ev.fx === 'coinrain') {
       for (let k = 0; k < 3; k++) {
         this.fx.spawn('burst', ev.x - 160 + k * 160, -30, 1, { kind: 'coin', count: 8, speed: 3, g: 0.55, size: 1.6, life: 60, colors: ['#facc15'] });
@@ -278,14 +303,17 @@ export class GameRenderer {
       this.fx.spawn('burst', ev.x, ev.y - 80, 1, { kind: 'ember', count: 10, colors: ['#f97316', '#facc15', '#ef4444'] });
       if (ev.i % 3 === 0) this.fx.spawn('burst', ev.x, ev.y - 140, 1, { kind: 'note', count: 4, colors: ['#ffffff', '#fde68a'] });
       this.sfx.play(ev.i % 2 ? 'explosion' : 'whoosh');
+      this.sfx.kit('owo', 'fx', 0.9);
     } else if (ev.fx === 'spear') {
       this.fx.spawn('spear', ev.x, ev.y, 1, {});
       if (ev.i % 2 === 0) this.fx.spawn('burst', ev.x, ev.y - 60, 1, { kind: 'chat', count: 5, colors: ['#ffffff', '#fde68a'] });
       this.sfx.play(ev.i % 2 ? 'slash' : 'whoosh');
+      this.sfx.kit('reza', 'fx', 0.9);
     } else if (ev.fx === 'girder') {
       this.fx.spawn('girder', ev.x, ev.y, 1, {});
       this.fx.spawn('burst', ev.x, GROUND - 20, 1, { kind: 'cone', count: 4, up: true });
       this.sfx.play('stomp');
+      this.sfx.kit('owi', 'fx');
     } else if (ev.fx === 'beam') {
       this.fx.spawn('beam', ev.x, ev.y, ev.facing || 1, { color: T.primary, shake: 18, flash: true });
       this.sfx.play('beam');
@@ -296,6 +324,7 @@ export class GameRenderer {
     const T = F.theme;
     const f = engine.fighters[ev.slot];
     if (ev.phase === 'powerup') {
+      this.stats[ev.slot].ults += 1;
       this.darkColor = T.dark;
       this.darkTarget = 0.82;
       this.fx.spawn('aura', f.x, GROUND, 1, { color: T.primary, life: 46 });
@@ -305,11 +334,13 @@ export class GameRenderer {
       this.focus(f.x, 300, 1.35, 44);
       this.domainOwner = ev.slot;
       this.sfx.play(`ult_${ev.id}`);
+      this.sfx.play('charge', 0.8);
       this.sfx.music('boss');
     } else if (ev.phase === 'cutin') {
       this.domainTarget = 1;
       this.darkTarget = 0.2;
       this.cutin = { slot: ev.slot, t: 0, name: ev.name };
+      this.sfx.play('lightning', 0.7);
       this.sfx.voice(ev.id, 'ult');
       this.speedlines = 54;
     } else if (ev.phase === 'lunge') {
@@ -327,6 +358,8 @@ export class GameRenderer {
       this.fx.spawn('burst', ev.x, GROUND - 100, 1, { kind: ev.id === 'ganjar' ? 'confetti' : T.particle, count: 40, speed: 14, colors: [T.primary, T.secondary, T.core, '#facc15'] });
       this.focus(ev.x, 280, 1.2, 50);
       this.sfx.play('explosion');
+      this.sfx.kit(ev.id, 'ult');
+      setTimeout(() => this.sfx.play('crowd', 0.6), 300);
       if (ev.id === 'timothy') {
         this.fx.spawn('pillar', ev.x, GROUND, 1, { color: '#22c55e' });
         this.fx.spawn('burst', ev.x, GROUND - 60, 1, { kind: 'coin', count: 40, speed: 16, size: 1.4, colors: ['#facc15'] });
@@ -357,6 +390,20 @@ export class GameRenderer {
 
   tick(engine) {
     this.frame += 1;
+    if (engine.phase === 'fight' && engine.timer <= 10 * TICK && engine.timer > 0 && !this.hurried) {
+      this.hurried = true;
+      this.sfx.play('ann_hurry');
+    }
+    engine.fighters.forEach((f, i) => {
+      const v = this.view[i];
+      const prev = v.meter ?? f.meter;
+      if (prev < ULTI1_COST && f.meter >= ULTI1_COST && f.meter < MAX_METER) this.sfx.play('meter_ready', 0.7);
+      if (prev < MAX_METER && f.meter >= MAX_METER) {
+        this.sfx.play('ult_ready', 0.8);
+        this.sfx.play('ann_powerup');
+      }
+      v.meter = f.meter;
+    });
     this.fx.update();
     for (const c of this.cars) {
       c.x += c.vx;
@@ -452,9 +499,11 @@ export class GameRenderer {
       this.drawCar(art.cars[0], f.x, f.y, f.facing);
       return;
     }
-    if (f.strip && art.ult) {
-      const img = art.ult;
-      const idx = Math.min(5, Math.floor(f.stripFrame / 6));
+    const intro = this.introFrame >= 0 && art.intro && !f.strip;
+    if ((f.strip && art.ult) || intro) {
+      const img = intro ? art.intro : art.ult;
+      // Entrance: 6 frames over the 84-frame round-1 intro; ultimate strip: 6 ticks per frame
+      const idx = intro ? Math.min(5, Math.floor(this.introFrame / 14)) : Math.min(5, Math.floor(f.stripFrame / 6));
       const fw = img.naturalWidth / 6;
       const fh = img.naturalHeight;
       const dh = SPRITE * 1.1;
@@ -777,6 +826,7 @@ export class GameRenderer {
   }
 
   render(engine) {
+    this.introFrame = engine.phase === 'intro' && engine.round === 1 ? engine.phaseFrame : -1;
     const ctx = this.ctx;
     const c = this.cam;
     ctx.save();

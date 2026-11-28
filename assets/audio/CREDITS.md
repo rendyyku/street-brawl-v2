@@ -14,12 +14,44 @@
 | `announcer/ko`, `announcer/double_ko` | Windows TTS processed with ffmpeg — original, CC0 |
 | Ultimate stingers | Synthesized at runtime in `src/audio.js` — original |
 
+### Second batch (cut and normalised by `.work/build_sfx.py`, all CC0)
+
+| Files | Source |
+| --- | --- |
+| `punch_m*`, `punch_h*`, `guard*`, `step*`, `bodyfall*`, `owi_clang`, `ganjar_tap` | [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds) |
+| `ui_click`, `ui_back`, `ui_ok` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds) |
+| `ui_hover` | [Kenney UI Audio](https://kenney.nl/assets/ui-audio) |
+| `meter_ready`, `rendy_zap*` | [Kenney Digital Audio](https://kenney.nl/assets/digital-audio) |
+| `owi_roller` | [Kenney Sci-fi Sounds](https://kenney.nl/assets/sci-fi-sounds) |
+| `tim_chips`, `tim_collide` | [Kenney Casino Audio](https://kenney.nl/assets/casino-audio) |
+| `jingle_win`, `jingle_lose` | [Kenney Music Jingles](https://kenney.nl/assets/music-jingles) |
+| `ann_go`, `ann_hurry`, `ann_timeover`, `ann_powerup`, `ann_youwin`, `ann_youlose` | [Kenney Voiceover Pack](https://kenney.nl/assets/voiceover-pack) (male) |
+| `blast*`, `charge`, `lightning`, `vs_slam`, `rendy_shot`, `rendy_ult`, `nadia_petal*`, `nadia_sparkle`, `owo_fire*`, `reza_draw` | ["150 Combat Sound Effects"](https://opengameart.org/content/150-combat-sound-effects) |
+| `reza_blade*`, `owo_burst` | ["80 CC0 RPG SFX"](https://opengameart.org/content/80-cc0-rpg-sfx) |
+| `owi_metal*`, `owi_slam`, `owi_hammer`, `owi_break` | ["100 CC0 metal and wood SFX"](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) |
+| `crowd_roar` | ["Crowd shouting/speaking ambience"](https://opengameart.org/content/crowd-shoutingspeaking-ambience) |
+| `applause` | ["Applause in a large hall or church"](https://opengameart.org/content/applause-in-a-large-hall-or-church) |
+| `ult_ready` | ["Power-up sound effects"](https://opengameart.org/content/power-up-sound-effects) |
+| `rendy_type*` | ["Keyboard soundpack 1"](https://opengameart.org/content/keyboard-soundpack-1-typing-and-single-keystrokes) |
+| `nadia_bell*` | ["Bell dings/chimes"](https://opengameart.org/content/bell-dingschimes) |
+| `nadia_magic`, `nadia_bloom` | ["Magic words + healing sound effect"](https://opengameart.org/content/magic-words-healing-sound-effect) |
+| `ganjar_bell` | ["Rotating bicycle bell"](https://opengameart.org/content/rotating-bicycle-bell) |
+| `ganjar_horn` | ["Bicycle horn"](https://opengameart.org/content/bicycle-horn) |
+| `ganjar_spokes` | ["Bicycle sounds"](https://opengameart.org/content/bicycle-sounds) |
+| `reza_clash` | ["Medieval sound effects: weapon impacts"](https://opengameart.org/content/medieval-sound-effects-weapon-impacts) |
+| `reza_horn` | ["Their coming (generic horn sound)"](https://opengameart.org/content/their-coming-generic-horn-sound) |
+| `owo_flame` | ["Catching fire"](https://opengameart.org/content/catching-fire) |
+| `tim_coin*` | ["12 coin sound effects"](https://opengameart.org/content/12-coin-sound-effects) |
+| `tim_engine` | ["Car engine start 01"](https://opengameart.org/content/car-engine-start-01) |
+
 ## Voice lines (`voice/`) — NOT CC0
 
 Short meme clips (trimmed, mono, normalized; cut list in `.work/build_voice.py`). They are recordings of public
 figures / streamers with no stated license, used as parody. Remove on request.
 
-Kinds: `intro` round-1 taunt, `sp` special, `rush` ULTI 1, `ult` ULTI 2 cut-in, `win` match won, `ko` round lost.
+Kinds: `select` picked / VS screen, `intro` round-1 taunt, `sp` special, `rush` ULTI 1, `ult` ULTI 2 cut-in,
+`combo` 8-hit combo, `hurt` took a big hit, `car` Timothy's supercar dash, `win` match won, `ko` round lost.
+Second batch cut list: `.work/build_voice2.py` (timestamps found with Whisper).
 
 | File | Line | Source |
 | --- | --- | --- |
@@ -42,3 +74,35 @@ Kinds: `intro` round-1 taunt, `sp` special, `rush` ULTI 1, `ult` ULTI 2 cut-in, 
 | `reza_ult` | "gila, amor!" | [Gila Kamu Reza Auditore](https://www.myinstants.com/en/instant/gila-kamu-reza-auditore-86643/) |
 | `reza_win` | "is that real, chat?" | [is that real chat](https://www.myinstants.com/en/instant/is-that-real-chat-88778/) |
 | `timothy_*` (8 files) | "simple kan kalau mau jadi orang kaya", "gua kerja keras", "makanya karir lu di situ-situ aja", ... | Four short social-media videos of Timothy Ronald supplied by the repo owner |
+
+### Second batch
+
+| File | Line | Source |
+| --- | --- | --- |
+| `owi_select` | "hidup Jokowi!" (crowd) | [myinstants](https://www.myinstants.com/media/sounds/hidup-jokowi.mp3) |
+| `owi_rush2` | "jalannya mulus" | [myinstants](https://www.myinstants.com/media/sounds/jalan-nya-mulus-jokowi.mp3) |
+| `owi_hurt` | "saya manusia biasa, makan nasi" | [myinstants](https://www.myinstants.com/media/sounds/jokowi-saya-manusia-biasa-makan-nasi.mp3) |
+| `owi_ko2` | "saya akan kembali ke kota saya, Solo" | [myinstants](https://www.myinstants.com/media/sounds/saya-akan-kembali-ke-kota-saya-solo.mp3) |
+| `owi_win2` | "terima kasih, Pak Jokowi" | [myinstants](https://www.myinstants.com/media/sounds/trimakasih-pak-jokowi.mp3) |
+| `owi_win3` | "saya masih sanggup" | [myinstants](https://www.myinstants.com/media/sounds/jokowi-saya-masih-sanggup-2.mp3) |
+| `owi_combo` | "ini zaman digital" | [myinstants](https://www.myinstants.com/media/sounds/jokowi-ngerap.mp3) |
+| `owi_combo2` | "stop the war" | [myinstants](https://www.myinstants.com/media/sounds/jokowi-stop-the-war.mp3) |
+| `owo_combo` | "jadi kalau 10 tambah 6 itu kan 17" | [myinstants](https://www.myinstants.com/media/sounds/prabowo-10-6.mp3) |
+| `owo_select` | "lagu favorit saya itu, itu bunyinya" | [myinstants](https://www.myinstants.com/media/sounds/lagu-favorite-prabowo.mp3) |
+| `owo_ult2` | "jadi tepung itu bisa meredam api" | [myinstants](https://www.myinstants.com/media/sounds/prabowo-padamkan-api-pakai-tepung.mp3) |
+| `ganjar_win` | "wong saya suka kok" | [myinstants](https://www.myinstants.com/media/sounds/wong-saya-suka-kok.mp3) |
+| `ganjar_rush`, `ganjar_select` | "kita beresin saat itu" | [YouTube uW_-kBOvKQQ](https://www.youtube.com/watch?v=uW_-kBOvKQQ) 1:36 |
+| `reza_intro`, `reza_select` | "oh, mau perang!" | [YouTube eJidVeLsZPY](https://www.youtube.com/watch?v=eJidVeLsZPY) 0:17 |
+| `reza_combo` | "jangan turun, jangan turun, tahan dulu!" | same video 0:35 |
+| `reza_hurt`, `reza_ko` | "ini ga good" | [YouTube 5Gx-xseyo10](https://www.youtube.com/watch?v=5Gx-xseyo10) 0:09 (contains a swear word, kept at the owner's request) |
+| `reza_win2` | "katanya sekolah, kok nggak berbusana" | [myinstants](https://www.myinstants.com/media/sounds/reza-auditore.mp3) |
+| `timothy_car` | "McLaren lu warna apa, bos?" | [YouTube nRCNIwjgqrI](https://www.youtube.com/watch?v=nRCNIwjgqrI) 0:00 |
+| `timothy_select` | "Bitcoin itu adalah revolusi teknologi" | [YouTube rB8yob6xzJM](https://www.youtube.com/watch?v=rB8yob6xzJM) 0:11 |
+| `rendy_select` | "nah, ini baru mantap" | [myinstants](https://www.myinstants.com/media/sounds/nah-ini-baru-mantap.mp3) |
+| `rendy_combo` | "kamu nanya?" | [myinstants](https://www.myinstants.com/media/sounds/kamu-nanya.mp3) |
+| `rendy_win` | "hari yang mantap!" | [myinstants](https://www.myinstants.com/media/sounds/hari-yang-mantap.mp3) |
+| `nadia_select`, `nadia_sp` | "cieee!" | [myinstants](https://www.myinstants.com/media/sounds/cieeeel.mp3) |
+| `nadia_win`, `nadia_combo` | "UwU" | [myinstants](https://www.myinstants.com/media/sounds/cute-uwu.mp3) |
+
+Skipped on purpose: clips about legal cases or accusations, insults aimed at other people or groups
+(e.g. lists of diseases as insults), sexual content, and political attack lines.

@@ -5,6 +5,7 @@ import { Engine } from '../engine/engine.js';
 import { FighterAI } from './ai.js';
 import { Input } from './input.js';
 import { GameRenderer, loadFighterArt, loadStage } from './render.js';
+import * as ui from './ui.js';
 import { NetClient } from '../net/client.js';
 import { RollbackSession, packInput } from '../net/rollback.js';
 
@@ -36,11 +37,13 @@ const state = {
   net: null, // NetClient while in online mode
   session: null, // RollbackSession during an online match
   room: null, // { code, slot, peer, ready: [bool, bool] }
+  paused: false,
 };
 
 function show(id) {
+  if (id !== 'screen-battle') document.body.classList.remove('overlay-open');
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
-  if (id !== 'screen-battle') sfx.music('menu');
+  if (id !== 'screen-battle' && id !== 'screen-vs') sfx.music('menu');
 }
 
 // --- select screen ------------------------------------------------------------------
@@ -66,18 +69,14 @@ function renderSelect() {
     tile.addEventListener('click', () => {
       sfx.play('ui');
       state.pick[state.slot] = id;
+      sfx.voice(id, 'select');
       if (state.mode === 'online') state.net.send({ t: 'pick', id });
       else if (state.slot === 0) state.slot = 1;
       renderSelect();
     });
     grid.appendChild(tile);
   }
-  for (const i of [0, 1]) {
-    const F = FIGHTERS[state.pick[i]];
-    $(`pick${i}-img`).src = `assets/fighters/${F.id}/portrait.webp`;
-    $(`pick${i}-name`).textContent = F.name;
-    $(`pick${i}-ult`).textContent = `ULTI 1: ${F.rushName} • ULTI 2: ${F.ultName}`;
-  }
+  for (const i of [0, 1]) ui.fillPick(i, state.pick[i]);
   $('slot-hint').textContent = state.mode === 'online' ? onlineHint() : state.slot === 0 ? 'Pilih karakter P1' : state.mode === 'local' ? 'Pilih karakter P2' : 'Pilih lawan (CPU)';
   const stages = $('stages');
   stages.innerHTML = '';
@@ -85,6 +84,7 @@ function renderSelect() {
     const b = document.createElement('button');
     b.className = `chip${st.id === state.stage ? ' on' : ''}`;
     b.textContent = st.name;
+    b.style.backgroundImage = `linear-gradient(180deg, transparent 40%, rgba(0,0,0,0.75)), url(assets/stages/${st.id}_far.webp)`;
     b.disabled = state.mode === 'online' && state.room?.slot !== 0;
     b.addEventListener('click', () => {
       sfx.play('ui');
@@ -119,10 +119,15 @@ async function startBattle() {
   sfx.unlock();
   sfx.play('confirm');
   const [p1, p2] = state.pick;
-  await Promise.all([
+  const loads = [
     ...[p1, p2].filter((id) => !renderer.art[id]).map(async (id) => (renderer.art[id] = await loadFighterArt(id))),
     loadStage(state.stage).then((s) => (renderer.stage = s)),
-  ]);
+  ];
+  if (params.get('ff') || params.get('auto')) await Promise.all(loads);
+  else {
+    const stageName = STAGES.find((s) => s.id === state.stage)?.name || '';
+    await ui.playVs({ ids: [p1, p2], stageName, ready: loads, sfx, show });
+  }
   state.engine = new Engine(p1, p2);
   renderer.reset();
   $('net-info').classList.toggle('hidden', state.mode !== 'online');
@@ -130,6 +135,9 @@ async function startBattle() {
   input.clear();
   ai.forEach((a) => a.setLevel(state.level));
   $('result').classList.add('hidden');
+  $('pause').classList.add('hidden');
+  state.paused = false;
+  document.body.classList.remove('overlay-open');
   document.body.classList.toggle('touch-hidden', state.mode === 'watch');
   show('screen-battle');
   sfx.music('battle');
@@ -155,7 +163,7 @@ async function startBattle() {
 
 function loop(now) {
   const eng = state.engine;
-  if (portrait.matches && state.mode !== 'online') {
+  if ((portrait.matches || state.paused) && state.mode !== 'online') {
     // Blocked by the rotate screen: freeze the match until the phone is back in landscape
     state.last = now;
     state.raf = requestAnimationFrame(loop);
@@ -187,7 +195,13 @@ function loop(now) {
     if (w >= 0) $('result-img').src = `assets/fighters/${eng.fighters[w].id}/portrait.webp`;
     $('btn-rematch').textContent = 'REMATCH';
     $('btn-rematch').disabled = false;
+    ui.fillResult(renderer.stats, eng.fighters.map((f) => f.id));
     $('result').classList.remove('hidden');
+    document.body.classList.add('overlay-open');
+    // The announcer speaks to you in single-player and online matches
+    const me = state.mode === 'online' ? state.room?.slot : state.mode === 'cpu' ? 0 : -1;
+    if (me >= 0 && w >= 0) setTimeout(() => sfx.play(w === me ? 'ann_youwin' : 'ann_youlose'), 400);
+    if (me >= 0 && w >= 0 && w !== me) setTimeout(() => sfx.play('jingle_lose', 0.8), 900);
   }
   state.raf = requestAnimationFrame(loop);
 }
@@ -327,6 +341,17 @@ function endOnlineMatch(text) {
   $('result-img').removeAttribute('src');
   $('btn-rematch').disabled = true;
   $('result').classList.remove('hidden');
+  document.body.classList.add('overlay-open');
+}
+
+/** Offline matches freeze while paused; an online match keeps running (the peer can't wait). */
+function setPaused(on) {
+  state.paused = on;
+  input.clear();
+  $('pause-note').textContent = state.mode === 'online' ? 'Mode online tidak bisa dijeda, pertandingan tetap berjalan.' : '';
+  $('pause').classList.toggle('hidden', !on);
+  document.body.classList.toggle('overlay-open', on || !$('result').classList.contains('hidden'));
+  if (!on) state.last = performance.now();
 }
 
 // --- mobile: landscape only, no zoom -------------------------------------------------
@@ -460,12 +485,23 @@ function wire() {
     }
     openSelect(state.mode);
   });
-  $('btn-quit').addEventListener('click', () => {
+  $('btn-quit').addEventListener('click', () => setPaused(true));
+  $('btn-resume').addEventListener('click', () => setPaused(false));
+  $('btn-pause-settings').addEventListener('click', () => ui.openSettings());
+  $('btn-pause-quit').addEventListener('click', () => {
+    setPaused(false);
     cancelAnimationFrame(state.raf);
     state.raf = 0;
     if (state.mode === 'online') leaveOnline();
     show('screen-title');
   });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('screen-battle').classList.contains('active') && $('result').classList.contains('hidden')) setPaused(!state.paused);
+  });
+  $('btn-settings').addEventListener('click', () => ui.openSettings());
+  ui.bindSettings(sfx, input);
+  ui.bindUiSounds(sfx);
+  ui.buildLineup();
   document.addEventListener(
     'pointerdown',
     () => {
@@ -482,8 +518,10 @@ renderSelect();
 // ?debug exposes the game state for automated checks (e.g. two-browser netcode tests)
 if (params.has('debug')) window.sb = state;
 
-// ?room=ABCD (shared invite link) opens the online lobby and joins that room
-if (params.get('room')) openOnline(params.get('room').toUpperCase());
+// Loading screen first (skipped by the headless ?auto / ?ff checks); then ?room=ABCD joins an invite
+ui.boot(sfx, { skip: Boolean(params.get('auto') || params.get('ff')), stages: STAGES.map((s) => s.id) }).then(() => {
+  if (params.get('room')) openOnline(params.get('room').toUpperCase());
+});
 
 // ?auto=rendy,owi,neon-alley jumps straight into a CPU vs CPU match (used for headless checks)
 if (params.get('auto')) {

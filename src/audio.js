@@ -6,10 +6,12 @@ const BASE = 'assets/audio/';
 // Same ?v= stamp as this module (tools/stamp.mjs), so replaced audio files are never served stale
 const VERSION = new URL(import.meta.url).search;
 
+const range = (name, n, from = 0) => Array.from({ length: n }, (_, i) => `sfx/${name}${i + from}.mp3`);
+
 const SAMPLES = {
-  hit_light: ['sfx/hit_light.mp3'],
-  hit_heavy: ['sfx/hit_heavy.mp3'],
-  hit_critical: ['sfx/hit_critical.mp3'],
+  hit_light: ['sfx/hit_light.mp3', ...range('punch_m', 5)],
+  hit_heavy: ['sfx/hit_heavy.mp3', ...range('punch_h', 5)],
+  hit_critical: ['sfx/hit_critical.mp3', ...range('blast', 3, 1)],
   whoosh: ['sfx/whoosh_1.mp3', 'sfx/whoosh_2.mp3', 'sfx/whoosh_3.mp3'],
   slash: ['sfx/slash_1.mp3', 'sfx/slash_2.mp3'],
   stomp: ['sfx/stomp.mp3'],
@@ -18,9 +20,30 @@ const SAMPLES = {
   beam: ['sfx/beam.mp3'],
   explosion: ['sfx/explosion.mp3'],
   rush: ['sfx/whoosh_2.mp3'],
-  block: ['sfx/block.mp3'],
-  ui: ['sfx/ui_select.mp3'],
-  confirm: ['sfx/ui_confirm.mp3'],
+  block: ['sfx/block.mp3', ...range('guard', 3)],
+  step: range('step', 4),
+  bodyfall: range('bodyfall', 3),
+  crowd: ['sfx/crowd_roar.mp3'],
+  applause: ['sfx/applause.mp3'],
+  ult_ready: ['sfx/ult_ready.mp3'],
+  meter_ready: ['sfx/meter_ready.mp3'],
+  charge: ['sfx/charge.mp3'],
+  lightning: ['sfx/lightning.mp3'],
+  vs_slam: ['sfx/vs_slam.mp3'],
+  jingle_win: ['sfx/jingle_win.mp3'],
+  jingle_lose: ['sfx/jingle_lose.mp3'],
+  ui: ['sfx/ui_click.mp3'],
+  ui_hover: ['sfx/ui_hover.mp3'],
+  ui_back: ['sfx/ui_back.mp3'],
+  confirm: ['sfx/ui_confirm.mp3', 'sfx/ui_ok.mp3'],
+  coin: [1, 3, 5, 7].map((i) => `sfx/tim_coin${i}.mp3`),
+  rev: ['sfx/tim_engine.mp3'],
+  ann_go: ['sfx/ann_go.mp3'],
+  ann_hurry: ['sfx/ann_hurry.mp3'],
+  ann_timeover: ['sfx/ann_timeover.mp3'],
+  ann_powerup: ['sfx/ann_powerup.mp3'],
+  ann_youwin: ['sfx/ann_youwin.mp3'],
+  ann_youlose: ['sfx/ann_youlose.mp3'],
   ann_ready: ['announcer/ready.mp3'],
   ann_round_1: ['announcer/round_1.mp3'],
   ann_round_2: ['announcer/round_2.mp3'],
@@ -35,16 +58,37 @@ const SAMPLES = {
 };
 
 /**
- * Meme voice lines per fighter (assets/audio/voice, see CREDITS.md). Kinds: intro (round 1 taunt),
- * sp (special), rush (ULTI 1), ult (ULTI 2 cut-in), win (match won), ko (round lost).
+ * Per-fighter sound kits (CC0, built by .work/build_sfx.py). Played as `<id>_<kind>` keys:
+ * sp = special move, proj = projectile, hit = extra layer on their strong hits, rush = ULTI 1,
+ * ult = ULTI 2 signature, fx = sound for their ultimate's repeated effect.
+ */
+const KITS = {
+  rendy: { sp: ['rendy_type1', 'rendy_type2'], proj: ['rendy_shot'], hit: ['rendy_zap1', 'rendy_zap2'], rush: ['rendy_type2'], ult: ['rendy_ult'], fx: ['rendy_zap1'] },
+  nadia: { sp: ['nadia_bell1', 'nadia_bell2'], proj: ['nadia_magic'], hit: ['nadia_petal1', 'nadia_petal2'], rush: ['nadia_sparkle'], ult: ['nadia_bloom'], fx: ['nadia_petal1', 'nadia_petal2'] },
+  owi: { sp: ['owi_hammer', 'owi_metal1'], proj: ['owi_clang'], hit: ['owi_metal1', 'owi_metal2', 'owi_clang'], rush: ['owi_roller'], ult: ['owi_break'], fx: ['owi_slam'] },
+  ganjar: { sp: ['ganjar_bell'], proj: ['ganjar_horn', 'ganjar_bell'], hit: ['ganjar_tap'], rush: ['ganjar_spokes'], ult: ['ganjar_bell'], fx: ['ganjar_spokes'] },
+  reza: { sp: ['reza_draw', 'reza_blade1'], proj: ['reza_blade2'], hit: ['reza_clash', 'reza_blade1'], rush: ['reza_horn'], ult: ['reza_horn'], fx: ['reza_blade1', 'reza_blade2'] },
+  owo: { sp: ['owo_fire1', 'owo_burst'], proj: ['owo_fire2'], hit: ['owo_fire1', 'owo_fire2'], rush: ['owo_flame'], ult: ['owo_flame'], fx: ['owo_fire1', 'owo_fire2', 'owo_burst'] },
+  timothy: { sp: ['tim_chips'], proj: ['tim_coin1', 'tim_coin5'], hit: ['tim_collide', 'tim_coin3'], rush: ['tim_engine'], ult: ['tim_coin7'], fx: ['tim_coin1', 'tim_coin3'] },
+};
+for (const [id, kit] of Object.entries(KITS)) {
+  for (const [kind, names] of Object.entries(kit)) SAMPLES[`${id}_${kind}`] = names.map((n) => `sfx/${n}.mp3`);
+}
+
+/**
+ * Meme voice lines per fighter (assets/audio/voice, see CREDITS.md). Kinds: select (picked / VS screen),
+ * intro (round 1 taunt), sp (special), rush (ULTI 1), ult (ULTI 2 cut-in), combo (8-hit combo),
+ * hurt (took a big hit), car (Timothy's supercar dash), win (match won), ko (round lost).
  * The number is how many variants exist: `<id>_<kind>.mp3`, `<id>_<kind>2.mp3`, ...
  */
 const VOICES = {
-  owi: { intro: 1, sp: 1, rush: 1, ult: 1, win: 1, ko: 1 },
-  ganjar: { intro: 1, ult: 1, ko: 1 },
-  owo: { intro: 1, sp: 1, rush: 1, ult: 1, win: 1, ko: 1 },
-  reza: { sp: 1, rush: 1, ult: 1, win: 1 },
-  timothy: { intro: 1, sp: 1, rush: 2, ult: 1, win: 2, ko: 1 },
+  rendy: { select: 1, combo: 1, win: 1 },
+  nadia: { select: 1, sp: 1, combo: 1, win: 1 },
+  owi: { select: 1, intro: 1, sp: 1, rush: 2, ult: 1, combo: 2, hurt: 1, win: 3, ko: 2 },
+  ganjar: { select: 1, intro: 1, rush: 1, ult: 1, win: 1, ko: 1 },
+  owo: { select: 1, intro: 1, sp: 1, rush: 1, ult: 2, combo: 1, win: 1, ko: 1 },
+  reza: { select: 1, intro: 1, sp: 1, rush: 1, ult: 1, combo: 1, hurt: 1, win: 2, ko: 1 },
+  timothy: { select: 1, intro: 1, sp: 1, car: 1, rush: 2, ult: 1, win: 2, ko: 1 },
 };
 const voiceFile = (id, kind, n) => `voice/${id}_${kind}${n > 1 ? n : ''}.mp3`;
 
@@ -54,35 +98,84 @@ export const MUSIC = {
   menu: 'bgm/menu.mp3',
 };
 
+const VOLUME_KEY = 'street_brawl_volume_v1';
+
 export class Sfx {
   constructor() {
     this.ctx = null;
     this.buffers = new Map();
     this.musicSrc = null;
     this.musicKey = null;
-    this.volume = { master: 0.85, sfx: 0.9, music: 0.4 };
+    this.volume = { master: 0.85, sfx: 0.9, music: 0.4, voice: 1 };
+    try {
+      Object.assign(this.volume, JSON.parse(localStorage.getItem(VOLUME_KEY) || '{}'));
+    } catch {
+      // private mode / blocked storage: keep defaults
+    }
+  }
+
+  /** Creates the audio graph (suspended until a user gesture) so files can decode while the game loads. */
+  init() {
+    if (this.ctx) return true;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.connect(this.ctx.destination);
+    this.sfxBus = this.ctx.createGain();
+    this.sfxBus.connect(this.master);
+    this.musicBus = this.ctx.createGain();
+    this.musicBus.connect(this.master);
+    this.voiceBus = this.ctx.createGain();
+    this.voiceBus.connect(this.sfxBus);
+    this.applyVolume();
+    return true;
+  }
+
+  /** Every sample and voice line; `onProgress(done, total)` drives the loading screen. */
+  preload(onProgress = () => {}) {
+    if (!this.init()) return Promise.resolve();
+    const files = [...new Set(Object.values(SAMPLES).flat())];
+    for (const [id, kinds] of Object.entries(VOICES)) {
+      for (const [k, n] of Object.entries(kinds)) for (let i = 1; i <= n; i++) files.push(voiceFile(id, k, i));
+    }
+    let done = 0;
+    return Promise.all(files.map((f) => this.load(f).then(() => onProgress(++done, files.length))));
   }
 
   unlock() {
     if (!this.ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      this.ctx = new AC();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = this.volume.master;
-      this.master.connect(this.ctx.destination);
-      this.sfxBus = this.ctx.createGain();
-      this.sfxBus.gain.value = this.volume.sfx;
-      this.sfxBus.connect(this.master);
-      this.musicBus = this.ctx.createGain();
-      this.musicBus.gain.value = this.volume.music;
-      this.musicBus.connect(this.master);
-      for (const files of Object.values(SAMPLES)) for (const f of files) this.load(f);
-      for (const [id, kinds] of Object.entries(VOICES)) {
-        for (const [k, n] of Object.entries(kinds)) for (let i = 1; i <= n; i++) this.load(voiceFile(id, k, i));
-      }
+      this.init();
+      this.preload();
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    if (this.ctx?.state === 'suspended') this.ctx.resume().catch(() => {});
+  }
+
+  setVolume(kind, value) {
+    this.volume[kind] = Math.max(0, Math.min(1, value));
+    this.applyVolume();
+    try {
+      localStorage.setItem(VOLUME_KEY, JSON.stringify(this.volume));
+    } catch {
+      // not persisted, still applied
+    }
+  }
+
+  applyVolume() {
+    if (!this.ctx) return;
+    this.master.gain.value = this.volume.master;
+    this.sfxBus.gain.value = this.volume.sfx;
+    this.musicBus.gain.value = this.volume.music;
+    this.voiceBus.gain.value = this.volume.voice * 1.3;
+  }
+
+  has(name) {
+    return Boolean(SAMPLES[name]);
+  }
+
+  /** Kit sound of a fighter (`kit('owi', 'sp')`), silently nothing when the fighter has none. */
+  kit(id, kind, gain = 1) {
+    return this.play(`${id}_${kind}`, gain);
   }
 
   load(path) {
@@ -103,31 +196,32 @@ export class Sfx {
     return p;
   }
 
-  play(name) {
-    if (!this.ctx) return;
-    if (name === 'rev') {
-      this.revSynth(0);
-      return;
-    }
-    if (name === 'coin') {
-      this.tone(1975, 1975, 0.05, 'square', 0.08, 0);
-      this.tone(2637, 2637, 0.12, 'square', 0.08, 0.05);
-      return;
-    }
-    if (name.startsWith('ult_')) {
+  play(name, gain = 1) {
+    if (!this.ctx) return false;
+    if (name.startsWith('ult_') && !SAMPLES[name]) {
       this.stinger(name.slice(4));
       this.play('explosion');
-      return;
+      return true;
     }
     const files = SAMPLES[name];
-    if (!files) return;
+    if (!files) return false;
     const buf = this.buffers.get(files[Math.floor(Math.random() * files.length)]);
-    if (!(buf instanceof AudioBuffer)) return;
+    if (!(buf instanceof AudioBuffer)) {
+      // Synth fallbacks while the real samples are still decoding
+      if (name === 'rev') this.revSynth(0);
+      return false;
+    }
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     src.playbackRate.value = 0.95 + Math.random() * 0.1;
-    src.connect(this.sfxBus);
+    if (gain !== 1) {
+      const g = this.ctx.createGain();
+      g.gain.value = gain;
+      src.connect(g);
+      g.connect(this.sfxBus);
+    } else src.connect(this.sfxBus);
     src.start();
+    return true;
   }
 
   /**
@@ -146,11 +240,8 @@ export class Sfx {
       // already stopped
     }
     const src = this.ctx.createBufferSource();
-    const g = this.ctx.createGain();
-    g.gain.value = 1.3;
     src.buffer = buf;
-    src.connect(g);
-    g.connect(this.sfxBus);
+    src.connect(this.voiceBus);
     src.start();
     this.voiceSrc = src;
     this.voiceEnd = this.ctx.currentTime + buf.duration;

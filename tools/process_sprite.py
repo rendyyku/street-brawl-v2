@@ -148,7 +148,10 @@ def process_strip(src: Image.Image, frames: int = 6, height: int = 320) -> Image
     cuts = find_split_columns(arr[:, :, 3], frames)
     pieces = []
     for i in range(frames):
-        piece = Image.fromarray(arr[:, cuts[i]:cuts[i + 1]], 'RGBA')
+        cell = arr[:, cuts[i]:cuts[i + 1]].copy()
+        # An effect that crosses a cut (e.g. a swirl tail) leaves a stray sliver in the next frame
+        remove_edge_fragments(cell, 0.03)
+        piece = Image.fromarray(cell, 'RGBA')
         pieces.append(piece.crop(piece.getbbox()) if piece.getbbox() else piece)
     # Equal cells: widest frame, every pose bottom-aligned on the same foot line
     cell_w = max(p.width for p in pieces) + 8
