@@ -35,14 +35,17 @@ stale, so run `node tools/stamp.mjs` before committing changes to `src/`.
 | `src/characters.js` | `FIGHTERS[id]` (name, title, theme colours, particle kind, ult names/style) and `FIGHTER_ORDER` (roster order). Its `move` field is only used by the showcase |
 | `src/game/render.js` | Game renderer: pose map `POSE`, projectile drawings, event -> VFX/audio (`handle`, `handleFx`, `handleUlt`), HUD |
 | `src/game/main.js`, `input.js`, `ai.js` | Screens, keyboard/touch input, arcade AI |
-| `src/game/ui.js` | Boot loader (preload + "tap to start"), title lineup, select-screen panels, VS loading screen, settings, result stats |
+| `src/game/ui.js` | Boot loader (preload + "tap to start"), title lineup fallback, select-screen panels, VS loading screen, settings, online lobby list + invite popup, result stats |
+| `src/game/stage3d.js` | three.js menu backdrop (boot + title + lobby): roster arc on a glossy floor, spotlights, embers; fighters power on as their art loads. Returns null without WebGL (CSS fallback; `?flat` forces it) |
+| `src/vendor/three.js` | Tree-shaken three.js r0.186.1 (MIT). Rebuild with `bash tools/vendor/build-three.sh` after adding an export to `tools/vendor/three-entry.js` |
+| `assets/fonts/` | Russo One (display) + Chakra Petch (body), OFL, self-hosted woff2 |
 | `src/fx.js` | Particle/VFX layer (`spawn` types) and `drawThemed` particle shapes |
 | `src/audio.js` | `SAMPLES` (CC0 files), `MUSIC`, synth `stinger(id)` per fighter, `revSynth` |
 | `src/demo.js`, `src/scripts.js` | Scripted showcase (showcase.html) |
 | `src/net/rollback.js` | Rollback netcode (`RollbackSession`): input delay, prediction, snapshots via `engine.save()/load()`, desync checksums |
 | `src/net/client.js` | WebSocket client for the online lobby (`/ws`) |
-| `server/server.mjs` | Node server: static files (whitelist: `src/`, `assets/`, the pages) + rooms, quick match, input relay |
-| `deploy/` | VM deployment: `setup.sh` (Node + Caddy + systemd), `update.sh`, `DEPLOY.md` (owner guide, Indonesian) |
+| `server/server.mjs` | Node server: static files (whitelist: `src/`, `assets/`, the pages) + lobby, invites, rooms, quick match, input relay. Endpoints under `/sb/` (`/sb/ws`, `/sb/healthz`) |
+| `deploy/` | VM deployment: `setup.sh` (Node + systemd; nginx `location /sb/` via `nginx_include.py` when nginx runs, else Caddy), `update.sh`, `DEPLOY.md` (owner guide, Indonesian) |
 | `assets/fighters/<id>/` | `sheetA.webp`, `sheetB.webp`, `ultimate.webp`, `cutin.webp`, `domain.webp`, `portrait.webp`, `splash.webp` (VS/select/title key art), `intro.webp` (6-frame round-1 entrance) (+ optional props, e.g. `car.webp`) |
 | `assets/ui/` | `menu_bg.webp`, `vs_bg.webp`, `emblem.webp` (Codex, see `.work/gen_loading_art.py`) |
 | `assets/stages/` | `<stage>_far.webp` + `<stage>_mid.webp` |
@@ -158,6 +161,9 @@ launcher jump-cancel chase; armor + high power makes heavy fighters dominate.
 
 ## 6. Online (rollback netcode)
 
+- Lobby protocol: `hello {name}` -> server `hello`/`lobby {players:[{id,name,status}]}`; `invite {to}` -> target gets
+  `invite {from,name}`, answers `invite_reply {from, accept}`; accepted -> both get `room` + `peer` (inviter is P1).
+  The live domain shares nginx with another app that owns `/ws` and `/healthz`, hence the `/sb/` prefix.
 - The match runs in both browsers; the server only pairs players and relays `{f, b, c, a}` input packets.
   Everything therefore depends on the engine being **deterministic**: no `Math.random`, `Date`, DOM or
   transcendental math (`Math.sin/cos/pow/exp`, which may differ between browser engines) in `src/engine/`.

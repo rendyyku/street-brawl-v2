@@ -30,17 +30,26 @@ const a = await page('A');
 await a.goto(`${base}?debug`);
 await a.click('#boot-start', { timeout: 60000, force: true });
 await a.click('#btn-online');
-await a.waitForFunction(() => !document.querySelector('#online-menu').classList.contains('hidden'));
-await a.click('#btn-create');
-await a.waitForFunction(() => document.querySelector('#room-code').textContent.length === 4);
-const code = await a.textContent('#room-code');
-console.log('room', code);
-await a.screenshot({ path: '.work/e2e_lobby.png' });
+await a.fill('#player-name', 'Rendy');
+await a.press('#player-name', 'Enter');
+await a.waitForFunction(() => !document.querySelector('#lobby-box').classList.contains('hidden'));
 
+// B comes online; A sees B in the lobby, invites, B accepts the popup
 const b = await page('B');
-await b.goto(`${base}?debug&room=${code}`);
+await b.goto(`${base}?debug`);
 await b.click('#boot-start', { timeout: 60000, force: true });
+await b.click('#btn-online');
+await b.fill('#player-name', 'Nadia');
+await b.press('#player-name', 'Enter');
+await a.waitForSelector('#lobby-list .player:has-text("Nadia") button:not([disabled])');
+await a.screenshot({ path: '.work/e2e_lobby.png' });
+await a.click('#lobby-list .player:has-text("Nadia") button');
+await b.waitForSelector('#invite:not(.hidden)');
+await b.screenshot({ path: '.work/e2e_invite.png' });
+console.log('invite:', await b.textContent('#invite-text'));
+await b.click('#btn-invite-accept');
 await Promise.all([a, b].map((p) => p.waitForSelector('#screen-select.active')));
+console.log('select title A:', await a.textContent('#select-title'));
 await a.click('#roster .tile:nth-child(3)'); // OWI
 await b.click('#roster .tile:nth-child(7)'); // TIMOTHY
 await a.click('#stages .chip:nth-child(4)'); // PASAR MALAM

@@ -2,7 +2,10 @@
 // the two players of a room. The game simulation runs only in the browsers (deterministic engine);
 // the server never simulates, it pairs players and forwards their packets.
 //
-//   node server/server.mjs                 # PORT=8080 HOST=127.0.0.1 by default (put Caddy in front)
+//   node server/server.mjs                 # PORT=8080 HOST=127.0.0.1 by default (put Caddy or nginx in front)
+//
+// Endpoints live under /sb/ (WebSocket /sb/ws, health /sb/healthz) so the game can share a domain with
+// other apps behind the same reverse proxy; /ws and /healthz are accepted too for a dedicated domain.
 import { createReadStream, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, extname, join, normalize, sep } from 'node:path';
@@ -32,6 +35,9 @@ const PUBLIC_FILES = ['index.html', 'showcase.html', 'manifest.webmanifest', 'fa
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ID_RE = /^[a-z0-9-]{1,24}$/;
+const WS_PATHS = ['/sb/ws', '/ws'];
+const HEALTH_PATHS = ['/sb/healthz', '/healthz'];
+const LOBBY_MAX = 60;
 const MAX_ROOMS = 2000;
 const FRAME_MS = 1000 / 60;
 const MAX_ROLLBACK = 8; // must match RollbackSession's default
@@ -52,15 +58,17 @@ export function inputDelay(rttA = 0, rttB = 0) {
  */
 export function createGameServer({ log = console.log, lag = null } = {}) {
   const rooms = new Map(); // code -> room
+  const byId = new Map(); // player id -> socket
   let waiting = null; // socket in the quick-match queue
 
   // --- static files ----------------------------------------------------------------------
 
   function serveStatic(req, res) {
     const url = new URL(req.url, 'http://x');
-    if (url.pathname === '/healthz') {
+    if (HEALTH_PATHS.includes(url.pathname)) {
       res.writeHead(200, { 'content-type': 'application/json' });
-      return res.end(JSON.stringify({ ok: true, rooms: rooms.size, waiting: Boolean(waiting) }));
+      const online = [...byId.values()].filter((w) => w.name).length;
+      return res.end(JSON.stringify({ ok: true, game: 'street-brawl', rooms: rooms.size, online, waiting: Boolean(waiting) }));
     }
     let rel = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
     rel = normalize(rel).split(sep).join('/');
@@ -113,23 +121,52 @@ export function createGameServer({ log = console.log, lag = null } = {}) {
   }
 
   function seat(ws, room, slot) {
+    if (waiting === ws) waiting = null;
     ws.room = room;
     ws.slot = slot;
     room.players[slot] = ws;
     send(ws, { t: 'room', code: room.code, slot });
-    if (room.players[0] && room.players[1]) for (const p of room.players) send(p, { t: 'peer' });
+    if (room.players[0] && room.players[1]) {
+      for (const p of room.players) send(p, { t: 'peer', name: other(p)?.name || '' });
+    }
+    lobbyChanged();
   }
 
   function leave(ws) {
     if (waiting === ws) waiting = null;
     const room = ws.room;
-    if (!room) return;
+    if (!room) return lobbyChanged();
     send(other(ws), { t: 'left' });
     room.players[ws.slot] = null;
     for (const p of room.players) if (p) p.room = null;
     rooms.delete(room.code);
     ws.room = null;
+    lobbyChanged();
   }
+
+  // --- lobby: who is online, invites ------------------------------------------------------
+
+  let lobbyQueued = false;
+  const statusOf = (w) => (w.room ? 'main' : waiting === w ? 'cari' : 'online');
+
+  /** Everyone who said hello gets the list of the others, at most once per tick. */
+  function lobbyChanged() {
+    if (lobbyQueued) return;
+    lobbyQueued = true;
+    setImmediate(() => {
+      lobbyQueued = false;
+      const named = [...byId.values()].filter((w) => w.name && w.readyState === 1);
+      // Free players first, then the ones already fighting
+      named.sort((a, b) => (a.room ? 1 : 0) - (b.room ? 1 : 0) || a.joinedAt - b.joinedAt);
+      for (const w of named) {
+        const players = named.filter((o) => o !== w).slice(0, LOBBY_MAX).map((o) => ({ id: o.id, name: o.name, status: statusOf(o) }));
+        send(w, { t: 'lobby', you: w.id, online: named.length, players });
+      }
+    });
+  }
+
+  const cleanName = (name, id) => String(name || '').replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16) || `Petarung-${id.slice(0, 3)}`;
+  const free = (w) => w && w.readyState === 1 && w.name && !w.room;
 
   function handle(ws, msg) {
     const room = ws.room;
@@ -158,10 +195,40 @@ export function createGameServer({ log = console.log, lag = null } = {}) {
           return seat(ws, r, 1);
         }
         waiting = ws;
+        lobbyChanged();
         return send(ws, { t: 'queue' });
       case 'cancel':
       case 'leave':
         return leave(ws);
+      case 'hello':
+        ws.name = cleanName(msg.name, ws.id);
+        send(ws, { t: 'hello', id: ws.id, name: ws.name });
+        return lobbyChanged();
+      case 'invite': {
+        const target = byId.get(String(msg.to));
+        if (!free(ws) || target === ws) return;
+        if (!free(target)) return send(ws, { t: 'invite_failed', msg: 'Pemain itu sedang bertanding atau sudah keluar' });
+        if (waiting === ws) waiting = null;
+        ws.inviting = target.id;
+        send(target, { t: 'invite', from: ws.id, name: ws.name });
+        return send(ws, { t: 'invite_sent', to: target.id, name: target.name });
+      }
+      case 'invite_cancel': {
+        const target = byId.get(ws.inviting);
+        ws.inviting = null;
+        return send(target, { t: 'invite_cancelled', from: ws.id });
+      }
+      case 'invite_reply': {
+        const from = byId.get(String(msg.from));
+        if (!from || from.inviting !== ws.id) return send(ws, { t: 'invite_failed', msg: 'Ajakan sudah tidak berlaku' });
+        from.inviting = null;
+        if (!msg.accept) return send(from, { t: 'invite_declined', name: ws.name });
+        if (!free(from) || !free(ws)) return send(ws, { t: 'invite_failed', msg: 'Pemain itu sudah tidak tersedia' });
+        if (rooms.size >= MAX_ROOMS) return send(ws, { t: 'error', msg: 'Server penuh, coba lagi nanti' });
+        const r = makeRoom();
+        seat(from, r, 0);
+        return seat(ws, r, 1);
+      }
       case 'pick':
         if (!room || !ID_RE.test(msg.id)) return;
         room.picks[ws.slot] = msg.id;
@@ -201,10 +268,19 @@ export function createGameServer({ log = console.log, lag = null } = {}) {
   // --- wiring ----------------------------------------------------------------------------
 
   const http = createServer(serveStatic);
-  const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 2048 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 2048 });
+  http.on('upgrade', (req, socket, head) => {
+    if (!WS_PATHS.includes(new URL(req.url, 'http://x').pathname)) return socket.destroy();
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  });
   wss.on('connection', (ws) => {
     ws.alive = true;
     ws.room = null;
+    ws.name = null;
+    ws.joinedAt = Date.now();
+    do ws.id = Math.random().toString(36).slice(2, 8);
+    while (byId.has(ws.id));
+    byId.set(ws.id, ws);
     ws.on('pong', () => (ws.alive = true));
     ws.on('message', (data) => {
       let msg;
@@ -215,7 +291,18 @@ export function createGameServer({ log = console.log, lag = null } = {}) {
       }
       if (msg && typeof msg.t === 'string') handle(ws, msg);
     });
-    ws.on('close', () => leave(ws));
+    ws.on('close', () => {
+      byId.delete(ws.id);
+      // Whoever this player was inviting (or was invited by) must not wait forever
+      if (ws.inviting) send(byId.get(ws.inviting), { t: 'invite_cancelled', from: ws.id });
+      for (const w of byId.values()) {
+        if (w.inviting === ws.id) {
+          w.inviting = null;
+          send(w, { t: 'invite_declined', name: ws.name || '' });
+        }
+      }
+      leave(ws);
+    });
   });
   // Drop sockets that stopped answering (phone locked, network gone)
   const beat = setInterval(() => {

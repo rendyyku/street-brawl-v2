@@ -5,7 +5,7 @@ import { createGameServer, inputDelay } from '../server/server.mjs';
 async function boot() {
   const srv = createGameServer({ log: () => {} });
   const { port } = await srv.listen(0, '127.0.0.1');
-  return { srv, base: `http://127.0.0.1:${port}`, ws: `ws://127.0.0.1:${port}/ws` };
+  return { srv, base: `http://127.0.0.1:${port}`, ws: `ws://127.0.0.1:${port}/sb/ws` };
 }
 
 /** WebSocket client that queues messages so tests can await the next one of a type. */
@@ -45,6 +45,7 @@ test('serves the game but never the server, tests or dotfiles', async () => {
       assert.equal((await fetch(`${base}${p}`)).status, 404, p);
     }
     assert.equal((await (await fetch(`${base}/healthz`)).json()).ok, true);
+    assert.equal((await (await fetch(`${base}/sb/healthz`)).json()).game, 'street-brawl');
   } finally {
     await srv.close();
   }
@@ -123,6 +124,54 @@ test('quick match pairs the next two players into a room', async () => {
   } finally {
     a.ws.close();
     b.ws.close();
+    await srv.close();
+  }
+});
+
+test('lobby lists named players and an accepted invite seats both in a room', async () => {
+  const { srv, ws } = await boot();
+  const [a, b, c] = [client(ws), client(ws), client(ws)];
+  try {
+    await Promise.all([a.open, b.open, c.open]);
+    a.send({ t: 'hello', name: 'Rendy <b>' });
+    const helloA = await a.next('hello');
+    assert.equal(helloA.name, 'Rendy b');
+    b.send({ t: 'hello', name: 'Nadia' });
+    const helloB = await b.next('hello');
+    // c never says hello: it is not listed
+    let lobby;
+    do lobby = await a.next('lobby');
+    while (lobby.players.length < 1);
+    assert.deepEqual(lobby.players, [{ id: helloB.id, name: 'Nadia', status: 'online' }]);
+
+    // Declined invite
+    a.send({ t: 'invite', to: helloB.id });
+    assert.equal((await a.next('invite_sent')).name, 'Nadia');
+    const inv = await b.next('invite');
+    assert.deepEqual(inv, { t: 'invite', from: helloA.id, name: 'Rendy b' });
+    b.send({ t: 'invite_reply', from: helloA.id, accept: false });
+    assert.equal((await a.next('invite_declined')).name, 'Nadia');
+
+    // Accepted invite -> room with the inviter as P1
+    a.send({ t: 'invite', to: helloB.id });
+    await b.next('invite');
+    b.send({ t: 'invite_reply', from: helloA.id, accept: true });
+    const [ra, rb] = await Promise.all([a.next('room'), b.next('room')]);
+    assert.equal(ra.code, rb.code);
+    assert.deepEqual([ra.slot, rb.slot], [0, 1]);
+    assert.equal((await a.next('peer')).name, 'Nadia');
+
+    // A third player now sees both as fighting
+    c.send({ t: 'hello', name: 'Owi' });
+    let seen;
+    do seen = await c.next('lobby');
+    while (seen.players.length < 2);
+    assert.deepEqual(seen.players.map((p) => p.status), ['main', 'main']);
+    // Fighting players can't be invited
+    c.send({ t: 'invite', to: helloA.id });
+    assert.match((await c.next('invite_failed')).msg, /bertanding/);
+  } finally {
+    for (const x of [a, b, c]) x.ws.close();
     await srv.close();
   }
 });

@@ -1,0 +1,27 @@
+// Only the parts of three.js the menu scene uses (bundled + minified into src/vendor/three.js by
+// tools/vendor/build-three.sh, so phones download a fraction of the full library).
+export {
+  AdditiveBlending,
+  BufferGeometry,
+  CanvasTexture,
+  Color,
+  CylinderGeometry,
+  DoubleSide,
+  Float32BufferAttribute,
+  FogExp2,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  PlaneGeometry,
+  Points,
+  PointsMaterial,
+  Scene,
+  ShaderMaterial,
+  SpotLight,
+  AmbientLight,
+  SRGBColorSpace,
+  TextureLoader,
+  WebGLRenderer,
+} from 'three';

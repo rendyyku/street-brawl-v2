@@ -31,11 +31,12 @@ function loadImg(src) {
  * Boot loader: preloads menu art, every fighter's splash and every sound with one progress bar,
  * then waits for a tap (the tap is also the gesture browsers need before audio may play).
  */
-export async function boot(sfx, { skip = false, stages = [] } = {}) {
+export async function boot(sfx, { skip = false, stages = [], stage3d = null } = {}) {
   const el = $('boot');
   if (!el) return;
   if (skip) {
     el.remove();
+    document.body.classList.remove('booting');
     return;
   }
   $('boot-tip').textContent = tip();
@@ -54,6 +55,7 @@ export async function boot(sfx, { skip = false, stages = [] } = {}) {
   const update = () => {
     const k = (imgs / images.length) * 0.45 + (audio[0] / audio[1]) * 0.55;
     fill.style.width = `${Math.round(k * 100)}%`;
+    stage3d?.setProgress(k);
     status.textContent = imgs < images.length ? `MEMUAT PETARUNG... ${Math.round(k * 100)}%` : `MEMUAT SUARA... ${Math.round(k * 100)}%`;
   };
   await Promise.all([
@@ -61,6 +63,8 @@ export async function boot(sfx, { skip = false, stages = [] } = {}) {
     sfx.preload((done, total) => ((audio = [done, total]), update())),
   ]);
   fill.style.width = '100%';
+  stage3d?.setProgress(1);
+  stage3d?.ready();
   status.textContent = 'SIAP BERTARUNG!';
   const start = $('boot-start');
   start.classList.remove('hidden');
@@ -69,9 +73,16 @@ export async function boot(sfx, { skip = false, stages = [] } = {}) {
   sfx.unlock();
   sfx.play('vs_slam');
   sfx.music('menu');
+  stage3d?.toTitle();
   el.classList.add('out');
   await wait(500);
   el.remove();
+  // Reveal the title only once the loader has faded, with its own entrance animation
+  document.body.classList.remove('booting');
+  const title = $('screen-title');
+  title.style.animation = 'none';
+  void title.offsetWidth;
+  title.style.animation = '';
 }
 
 /** Title screen: the whole roster stands behind the menu and leans toward the pointer. */
@@ -101,7 +112,7 @@ const statRows = (id) => {
   const s = FIGHTER_STATS[id] || FIGHTER_STATS.rendy;
   const pct = (v, lo, hi) => `${Math.round(18 + Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * 82)}%`;
   return [
-    ['DARAH', pct(s.hp, 940, 1050)],
+    ['DARAH', pct(s.hp, 1320, 1470)],
     ['TENAGA', pct(s.power, 0.96, 1.07)],
     ['KECEPATAN', pct(s.walk + s.dash / 6, 5, 8.9)],
     ['LOMPAT', pct(-s.jump - s.gravity * 2, 15.2, 16.9)],
@@ -225,6 +236,63 @@ export function bindUiSounds(sfx) {
     const el = e.target.closest?.('.big, .icon-btn');
     if (el && !['btn-fight', 'btn-rematch', 'boot-start'].includes(el.id)) sfx.play('ui');
   });
+}
+
+// --- online lobby ------------------------------------------------------------------------------
+
+const STATUS = { online: 'ONLINE', cari: 'MENCARI LAWAN', main: 'SEDANG BERTANDING' };
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Online players with an invite button each; `inviting` is the id we are waiting on. */
+export function renderLobby(players, { inviting, onInvite }) {
+  const list = $('lobby-list');
+  $('lobby-count').textContent = `${players.length} lainnya`;
+  if (!players.length) {
+    list.innerHTML = '<div class="lobby-empty">Belum ada pemain lain yang online.<br />Tekan <b>AJAK TEMAN</b> lalu kirim link-nya: begitu temanmu menekan ONLINE, namanya muncul di sini.</div>';
+    return;
+  }
+  list.innerHTML = players
+    .map((p) => {
+      const busy = p.status === 'main';
+      const label = inviting === p.id ? 'MENUNGGU...' : busy ? 'SIBUK' : 'AJAK';
+      return `<div class="player"><span class="av">${esc(p.name[0] || '?').toUpperCase()}</span><div><b>${esc(p.name)}</b><small class="${p.status}">${STATUS[p.status] || ''}</small></div><button data-id="${esc(p.id)}" ${busy || inviting ? 'disabled' : ''}>${label}</button></div>`;
+    })
+    .join('');
+  for (const b of list.querySelectorAll('button[data-id]')) b.addEventListener('click', () => onInvite(b.dataset.id));
+}
+
+let inviteTimer = 0;
+
+/** Incoming invite popup with a countdown; resolves true (accept) or false (decline / timeout). */
+export function askInvite(name, sfx, seconds = 15) {
+  const modal = $('invite');
+  $('invite-text').textContent = `${name} ngajak kamu mabar!`;
+  modal.classList.remove('hidden');
+  sfx.play('ult_ready', 0.8);
+  navigator.vibrate?.([80, 60, 80]);
+  const bar = $('invite-timer');
+  const t0 = performance.now();
+  return new Promise((resolve) => {
+    const done = (v) => {
+      clearInterval(inviteTimer);
+      modal.classList.add('hidden');
+      $('btn-invite-accept').onclick = $('btn-invite-decline').onclick = null;
+      resolve(v);
+    };
+    clearInterval(inviteTimer);
+    inviteTimer = setInterval(() => {
+      const left = 1 - (performance.now() - t0) / (seconds * 1000);
+      bar.style.width = `${Math.max(0, left) * 100}%`;
+      if (left <= 0) done(false);
+    }, 100);
+    $('btn-invite-accept').onclick = () => done(true);
+    $('btn-invite-decline').onclick = () => done(false);
+    modal.cancel = () => done(null);
+  });
+}
+
+export function closeInvite() {
+  $('invite').cancel?.();
 }
 
 // --- result ------------------------------------------------------------------------------------

@@ -83,7 +83,7 @@ for (const [id, kit] of Object.entries(KITS)) {
  */
 const VOICES = {
   rendy: { select: 1, combo: 1, win: 1 },
-  nadia: { select: 1, sp: 1, combo: 1, win: 1 },
+  nadia: { select: 2, intro: 1, sp: 3, rush: 2, ult: 2, combo: 2, hurt: 3, win: 2, ko: 2 }, // CC0 female voice packs
   owi: { select: 1, intro: 1, sp: 1, rush: 2, ult: 1, combo: 2, hurt: 1, win: 3, ko: 2 },
   ganjar: { select: 1, intro: 1, rush: 1, ult: 1, win: 1, ko: 1 },
   owo: { select: 1, intro: 1, sp: 1, rush: 1, ult: 2, combo: 1, win: 1, ko: 1 },

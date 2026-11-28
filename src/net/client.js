@@ -1,4 +1,4 @@
-/** WebSocket link to server/server.mjs (same host, path /ws). Tracks the round trip for time sync. */
+/** WebSocket link to server/server.mjs (same host, path /sb/ws). Tracks the round trip for time sync. */
 export class NetClient {
   constructor(url = NetClient.defaultUrl()) {
     this.url = url;
@@ -11,7 +11,7 @@ export class NetClient {
   static defaultUrl() {
     const custom = new URLSearchParams(location.search).get('server');
     if (custom) return custom;
-    return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+    return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/sb/ws`;
   }
 
   get open() {

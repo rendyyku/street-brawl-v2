@@ -6,6 +6,7 @@ import { FighterAI } from './ai.js';
 import { Input } from './input.js';
 import { GameRenderer, loadFighterArt, loadStage } from './render.js';
 import * as ui from './ui.js';
+import { createStage3D } from './stage3d.js';
 import { NetClient } from '../net/client.js';
 import { RollbackSession, packInput } from '../net/rollback.js';
 
@@ -40,7 +41,20 @@ const state = {
   paused: false,
 };
 
+// WebGL arena behind the boot / title / lobby screens (null without WebGL: flat CSS backdrop instead)
+const headless = Boolean(params.get('auto') || params.get('ff'));
+let stage3d = null;
+if (!headless && !params.has('flat')) {
+  try {
+    stage3d = createStage3D($('stage3d'));
+  } catch (err) {
+    console.warn('3D menu disabled:', err);
+  }
+}
+document.body.classList.toggle('has3d', Boolean(stage3d));
+
 function show(id) {
+  stage3d?.setActive(id === 'screen-title' || id === 'screen-online');
   if (id !== 'screen-battle') document.body.classList.remove('overlay-open');
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
   if (id !== 'screen-battle' && id !== 'screen-vs') sfx.music('menu');
@@ -99,7 +113,7 @@ function renderSelect() {
 function openSelect(mode) {
   state.mode = mode;
   state.slot = mode === 'online' ? state.room.slot : 0;
-  $('select-title').textContent = mode === 'local' ? 'LOCAL 2P' : mode === 'watch' ? 'CPU vs CPU' : mode === 'online' ? `ONLINE • ROOM ${state.room.code}` : 'VS CPU';
+  $('select-title').textContent = mode === 'local' ? 'LOCAL 2P' : mode === 'watch' ? 'CPU vs CPU' : mode === 'online' ? `ONLINE • VS ${state.room.peerName || 'LAWAN'}` : 'VS CPU';
   $('level-row').classList.toggle('hidden', mode === 'local' || mode === 'online');
   $('btn-swap').classList.toggle('hidden', mode === 'online');
   $('btn-fight').textContent = mode === 'online' ? 'SIAP!' : 'FIGHT!';
@@ -237,11 +251,35 @@ function onlineHint() {
   return `Kamu ${r.slot === 0 ? 'P1 (kiri)' : 'P2 (kanan)'} • pilih karakter lalu tekan SIAP!` + (r.slot === 0 ? ' • kamu yang pilih stage' : '');
 }
 
-function onlineStatus(text, inRoom = false) {
+function onlineStatus(text, showLobby = true) {
   $('online-status').textContent = text;
-  $('online-menu').classList.toggle('hidden', inRoom);
-  $('room-box').classList.toggle('hidden', !state.room || state.room.peer);
+  $('lobby-box').classList.toggle('hidden', !showLobby);
 }
+
+const NAME_KEY = 'street_brawl_name_v1';
+function playerName() {
+  try {
+    const saved = localStorage.getItem(NAME_KEY);
+    if (saved) return saved;
+  } catch {}
+  return `Petarung-${Math.floor(100 + Math.random() * 900)}`;
+}
+
+const lobby = { players: [], inviting: null, searching: false };
+
+function drawLobby() {
+  ui.renderLobby(lobby.players, {
+    inviting: lobby.inviting,
+    onInvite: (id) => {
+      lobby.inviting = id;
+      state.net?.send({ t: 'invite', to: id });
+      drawLobby();
+    },
+  });
+  $('btn-quick').textContent = lobby.searching ? 'BATAL CARI' : 'CARI LAWAN ACAK';
+}
+
+const LOBBY_TEXT = 'Pilih pemain yang online lalu tekan AJAK, atau cari lawan acak.';
 
 /** Back to the online lobby after the room ended (peer left, connection lost). */
 function backToLobby(text) {
@@ -251,6 +289,9 @@ function backToLobby(text) {
   state.room = null;
   state.mode = 'online';
   show('screen-online');
+  lobby.inviting = null;
+  lobby.searching = false;
+  drawLobby();
   onlineStatus(text);
 }
 
@@ -258,7 +299,11 @@ async function openOnline(joinCode) {
   state.mode = 'online';
   state.room = null;
   show('screen-online');
-  onlineStatus('Menghubungkan ke server...', true);
+  lobby.inviting = null;
+  lobby.searching = false;
+  $('player-name').value = playerName();
+  drawLobby();
+  onlineStatus('Menghubungkan ke server...', false);
   if (!state.net) {
     state.net = new NetClient();
     wireNet(state.net);
@@ -266,10 +311,11 @@ async function openOnline(joinCode) {
   try {
     await state.net.connect();
   } catch {
-    onlineStatus('Server online tidak bisa dihubungi. Coba lagi nanti.', true);
+    onlineStatus('Server online tidak bisa dihubungi. Coba lagi nanti.', false);
     return;
   }
-  onlineStatus('Cari lawan acak, buat room, atau masukkan kode room teman.');
+  state.net.send({ t: 'hello', name: $('player-name').value });
+  onlineStatus(LOBBY_TEXT);
   if (joinCode) state.net.send({ t: 'join', code: joinCode });
 }
 
@@ -282,15 +328,52 @@ function leaveOnline() {
 }
 
 function wireNet(net) {
-  net.on('queue', () => onlineStatus('Mencari lawan... (biarkan layar ini terbuka)', true));
+  net.on('queue', () => {
+    lobby.searching = true;
+    drawLobby();
+    onlineStatus('Mencari lawan acak... pemain lain juga bisa langsung mengajakmu.');
+  });
   net.on('error', (m) => onlineStatus(m.msg));
+  net.on('hello', (m) => {
+    $('player-name').value = m.name;
+    try {
+      localStorage.setItem(NAME_KEY, m.name);
+    } catch {}
+  });
+  net.on('lobby', (m) => {
+    lobby.players = m.players;
+    if (lobby.inviting && !m.players.some((p) => p.id === lobby.inviting && p.status !== 'main')) lobby.inviting = null;
+    if ($('screen-online').classList.contains('active')) drawLobby();
+  });
+  net.on('invite_sent', (m) => onlineStatus(`Ajakan terkirim ke ${m.name}. Menunggu jawaban...`));
+  net.on('invite_declined', (m) => {
+    lobby.inviting = null;
+    drawLobby();
+    onlineStatus(m.name ? `${m.name} belum mau mabar. Coba ajak yang lain.` : LOBBY_TEXT);
+  });
+  net.on('invite_failed', (m) => {
+    lobby.inviting = null;
+    drawLobby();
+    onlineStatus(m.msg);
+  });
+  net.on('invite_cancelled', () => ui.closeInvite());
+  net.on('invite', async (m) => {
+    // Busy fighting or already in a room: politely decline on the player's behalf
+    if (state.room || !$('screen-online').classList.contains('active')) return net.send({ t: 'invite_reply', from: m.from, accept: false });
+    const ok = await ui.askInvite(m.name, sfx);
+    if (ok === null) return;
+    net.send({ t: 'invite_reply', from: m.from, accept: ok });
+    if (ok) onlineStatus(`Masuk ke pertandingan dengan ${m.name}...`);
+  });
   net.on('room', (m) => {
     state.room = { code: m.code, slot: m.slot, peer: false, ready: [false, false], delay: 2 };
-    onlineStatus('Bagikan kode ini ke temanmu. Menunggu lawan masuk...', true);
-    $('room-code').textContent = m.code;
+    lobby.searching = false;
+    lobby.inviting = null;
   });
-  net.on('peer', () => {
+  net.on('peer', (m) => {
     state.room.peer = true;
+    state.room.peerName = m.name || '';
+    ui.closeInvite();
     sfx.play('confirm');
     openSelect('online');
   });
@@ -419,31 +502,29 @@ function wire() {
   guardViewport();
   $('btn-cpu').addEventListener('click', () => openSelect('cpu'));
   $('btn-online').addEventListener('click', () => openOnline());
-  $('btn-quick').addEventListener('click', () => state.net?.send({ t: 'quick' }));
-  $('btn-create').addEventListener('click', () => state.net?.send({ t: 'create' }));
-  $('btn-join').addEventListener('click', () => {
-    const code = $('room-input').value.trim().toUpperCase();
-    if (code.length === 4) state.net?.send({ t: 'join', code });
-    else onlineStatus('Kode room terdiri dari 4 huruf/angka.');
+  $('btn-quick').addEventListener('click', () => {
+    if (lobby.searching) {
+      state.net?.send({ t: 'cancel' });
+      lobby.searching = false;
+      drawLobby();
+      onlineStatus(LOBBY_TEXT);
+    } else state.net?.send({ t: 'quick' });
   });
-  $('room-input').addEventListener('keydown', (e) => e.key === 'Enter' && $('btn-join').click());
+  $('player-name').addEventListener('change', () => state.net?.send({ t: 'hello', name: $('player-name').value }));
+  $('player-name').addEventListener('keydown', (e) => e.key === 'Enter' && e.target.blur());
   $('btn-share').addEventListener('click', async () => {
-    const url = `${location.origin}${location.pathname}?room=${state.room.code}`;
+    const url = `${location.origin}${location.pathname}`;
     try {
-      if (navigator.share) await navigator.share({ title: 'Street Brawl', text: `Ayo mabar! Kode room: ${state.room.code}`, url });
+      if (navigator.share) await navigator.share({ title: 'Street Brawl', text: 'Ayo mabar Street Brawl! Buka link ini lalu tekan ONLINE.', url });
       else {
         await navigator.clipboard.writeText(url);
         $('btn-share').textContent = 'LINK DISALIN!';
+        setTimeout(() => ($('btn-share').textContent = 'AJAK TEMAN'), 2000);
       }
     } catch {}
   });
   $('btn-online-back').addEventListener('click', () => {
-    if (state.room) {
-      state.net?.send({ t: 'leave' });
-      state.room = null;
-      onlineStatus('Cari lawan acak, buat room, atau masukkan kode room teman.');
-      return;
-    }
+    if (lobby.inviting) state.net?.send({ t: 'invite_cancel' });
     leaveOnline();
     show('screen-title');
   });
@@ -501,7 +582,7 @@ function wire() {
   $('btn-settings').addEventListener('click', () => ui.openSettings());
   ui.bindSettings(sfx, input);
   ui.bindUiSounds(sfx);
-  ui.buildLineup();
+  if (!stage3d) ui.buildLineup();
   document.addEventListener(
     'pointerdown',
     () => {
@@ -519,7 +600,7 @@ renderSelect();
 if (params.has('debug')) window.sb = state;
 
 // Loading screen first (skipped by the headless ?auto / ?ff checks); then ?room=ABCD joins an invite
-ui.boot(sfx, { skip: Boolean(params.get('auto') || params.get('ff')), stages: STAGES.map((s) => s.id) }).then(() => {
+ui.boot(sfx, { skip: headless, stages: STAGES.map((s) => s.id), stage3d }).then(() => {
   if (params.get('room')) openOnline(params.get('room').toUpperCase());
 });
 

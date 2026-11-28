@@ -12,5 +12,6 @@ npm ci --omit=dev --no-audit --no-fund
 chown -R streetbrawl:streetbrawl "$APP_DIR"
 systemctl restart street-brawl
 sleep 1
-curl -fsS http://127.0.0.1:8080/healthz && echo
+PORT=$(systemctl show street-brawl -p Environment | grep -oE 'PORT=[0-9]+' | cut -d= -f2)
+curl -fsS "http://127.0.0.1:${PORT:-8787}/sb/healthz" && echo
 echo "Game ter-update ke $($GIT log -1 --format='%h %s')"

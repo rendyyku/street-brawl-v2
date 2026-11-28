@@ -43,6 +43,8 @@
 | `owo_flame` | ["Catching fire"](https://opengameart.org/content/catching-fire) |
 | `tim_coin*` | ["12 coin sound effects"](https://opengameart.org/content/12-coin-sound-effects) |
 | `tim_engine` | ["Car engine start 01"](https://opengameart.org/content/car-engine-start-01) |
+| `voice/nadia_*` (select, intro, ult, combo, win, ko) | ["Voice clip packs for visual novels and RPGs" (Bright Female)](https://opengameart.org/content/voice-clip-packs-for-visual-novels-and-rpgs), cut by `.work/build_voice_nadia.py` |
+| `voice/nadia_*` (sp, rush, hurt) | ["Female RPG voice starter pack"](https://opengameart.org/content/female-rpg-voice-starter-pack) |
 
 ## Voice lines (`voice/`) — NOT CC0
 
@@ -101,8 +103,6 @@ Second batch cut list: `.work/build_voice2.py` (timestamps found with Whisper).
 | `rendy_select` | "nah, ini baru mantap" | [myinstants](https://www.myinstants.com/media/sounds/nah-ini-baru-mantap.mp3) |
 | `rendy_combo` | "kamu nanya?" | [myinstants](https://www.myinstants.com/media/sounds/kamu-nanya.mp3) |
 | `rendy_win` | "hari yang mantap!" | [myinstants](https://www.myinstants.com/media/sounds/hari-yang-mantap.mp3) |
-| `nadia_select`, `nadia_sp` | "cieee!" | [myinstants](https://www.myinstants.com/media/sounds/cieeeel.mp3) |
-| `nadia_win`, `nadia_combo` | "UwU" | [myinstants](https://www.myinstants.com/media/sounds/cute-uwu.mp3) |
 
 Skipped on purpose: clips about legal cases or accusations, insults aimed at other people or groups
 (e.g. lists of diseases as insults), sexual content, and political attack lines.
