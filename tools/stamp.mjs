@@ -7,7 +7,7 @@ import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const PAGES = ['index.html', 'showcase.html', 'adventure.html'];
+const PAGES = ['index.html', 'showcase.html'];
 
 function modules(dir = 'src') {
   return readdirSync(join(root, dir))
