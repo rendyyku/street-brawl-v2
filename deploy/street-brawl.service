@@ -1,0 +1,30 @@
+[Unit]
+Description=Street Brawl game + online server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__APP_USER__
+WorkingDirectory=__APP_DIR__
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=__PORT__
+ExecStart=/usr/bin/node server/server.mjs
+Restart=always
+RestartSec=2
+
+# Hardening: the server only reads its own files and listens on localhost (Caddy is public)
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=__APP_DIR__
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

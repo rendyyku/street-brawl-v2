@@ -97,6 +97,31 @@ export class Engine {
     return e;
   }
 
+  // --- rollback netcode: snapshots ---------------------------------------------------------
+
+  /** Deep copy of the whole simulation (minus shared frame data), for rollback. */
+  save() {
+    const { fighters, events, ...rest } = this;
+    return structuredClone({ ...rest, fighters: fighters.map(({ stats, moves, ...f }) => f) });
+  }
+
+  load(snapshot) {
+    const s = structuredClone(snapshot);
+    // Fields created later in a match (e.g. roundWinner) must not leak back from the future
+    for (const k of Object.keys(this)) if (!(k in s)) delete this[k];
+    Object.assign(this, s);
+    this.events = [];
+    this.fighters = s.fighters.map((f) => ({ ...f, stats: FIGHTER_STATS[f.id] || FIGHTER_STATS.rendy, moves: movesFor(f.id) }));
+  }
+
+  /** Short hash of a snapshot; both peers compare these to detect desyncs. */
+  static checksum(snapshot) {
+    const str = JSON.stringify(snapshot);
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
+    return (h >>> 0).toString(36);
+  }
+
   // --- main loop -------------------------------------------------------------------
 
   step(in1 = emptyInput(), in2 = emptyInput()) {

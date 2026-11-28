@@ -6,12 +6,14 @@ Codex image generation, how to design SFX/BGM, and how to verify your work.
 ## 1. What this is
 
 A MUGEN-style 2D chibi fighting game for the browser (mobile-first). Plain ES modules, no build
-step, no dependencies. Look = "hybrid": hand-drawn pose sheets + one frame-by-frame ultimate strip +
+step; the browser code has no dependencies (only the online server uses `ws`). Look = "hybrid": hand-drawn pose sheets + one frame-by-frame ultimate strip +
 squash/stretch, smears, afterimages and full-screen VFX. Live: index.html (game), showcase.html (scripted demo).
 
 ```bash
 npm test                                     # engine tests (node --test), must stay green
-python -m http.server 8090 --bind 127.0.0.1  # serve repo root; open http://127.0.0.1:8090/
+npm start                                    # game + online server on http://127.0.0.1:8080 (npm install once)
+SB_LAG=80,40 npm start                       # same, with 80-120 ms fake lag on relayed inputs (rollback testing)
+python -m http.server 8090 --bind 127.0.0.1  # static only (no ONLINE); open http://127.0.0.1:8090/
 node tools/sim.mjs [fighterId]               # AI-vs-AI smoke test of every matchup
 node tools/winrate.mjs [reps]                # balance: win % per fighter (target ~40-60%)
 node tools/isolate.mjs <id> <mode>           # find which stat/move makes a fighter weak/strong
@@ -36,10 +38,14 @@ stale, so run `node tools/stamp.mjs` before committing changes to `src/`.
 | `src/fx.js` | Particle/VFX layer (`spawn` types) and `drawThemed` particle shapes |
 | `src/audio.js` | `SAMPLES` (CC0 files), `MUSIC`, synth `stinger(id)` per fighter, `revSynth` |
 | `src/demo.js`, `src/scripts.js` | Scripted showcase (showcase.html) |
+| `src/net/rollback.js` | Rollback netcode (`RollbackSession`): input delay, prediction, snapshots via `engine.save()/load()`, desync checksums |
+| `src/net/client.js` | WebSocket client for the online lobby (`/ws`) |
+| `server/server.mjs` | Node server: static files (whitelist: `src/`, `assets/`, the pages) + rooms, quick match, input relay |
+| `deploy/` | VM deployment: `setup.sh` (Node + Caddy + systemd), `update.sh`, `DEPLOY.md` (owner guide, Indonesian) |
 | `assets/fighters/<id>/` | `sheetA.webp`, `sheetB.webp`, `ultimate.webp`, `cutin.webp`, `domain.webp`, `portrait.webp` (+ optional props, e.g. `car.webp`) |
 | `assets/stages/` | `<stage>_far.webp` + `<stage>_mid.webp` |
 | `assets/audio/` | `sfx/`, `bgm/`, `announcer/` + `CREDITS.md` |
-| `tools/` | `process_sprite.py`, `make_refs.py`, `sim.mjs`, `winrate.mjs`, `isolate.mjs`, `ult-preview.html` |
+| `tools/` | `process_sprite.py`, `make_refs.py`, `sim.mjs`, `winrate.mjs`, `isolate.mjs`, `ult-preview.html`, `e2e-online.mjs` |
 | `.work/` | **Gitignored scratch**: reference photos, raw generations, prompts. Never commit it |
 
 ### Pose sheets (both 4x4, faces RIGHT, magenta background before processing)
@@ -129,7 +135,19 @@ launcher jump-cancel chase; armor + high power makes heavy fighters dominate.
 - Per-fighter ultimate stingers are synthesized (`stinger(id)`), using `tone()`/`revSynth()`.
 - Headless browsers cannot decode audio at all — audio must be checked by a human in a real browser.
 
-## 6. Conventions
+## 6. Online (rollback netcode)
+
+- The match runs in both browsers; the server only pairs players and relays `{f, b, c, a}` input packets.
+  Everything therefore depends on the engine being **deterministic**: no `Math.random`, `Date`, DOM or
+  transcendental math (`Math.sin/cos/pow/exp`, which may differ between browser engines) in `src/engine/`.
+- Any new engine state must survive `engine.save()` / `engine.load()` (plain data; `stats`/`moves` are re-attached).
+  `tests/rollback.test.mjs` replays laggy two-peer matches for every fighter and compares checksums with an
+  offline run: if you add a fighter or mechanic and it fails, some state is not captured or not deterministic.
+- Renderer/audio may use randomness freely; they only react to events (replayed frames do not repeat events).
+- Two-browser check: `node tools/e2e-online.mjs` (Playwright; `SB_LAG=70,40` for lag), or two tabs on `npm start`.
+  It must print `desyncAt: 0` and equal `frame`/`hp` for both sides.
+
+## 7. Conventions
 
 - Keep the engine deterministic and DOM-free; visuals only react to events.
 - Match the existing style (2-space JS, single quotes, small purposeful comments).

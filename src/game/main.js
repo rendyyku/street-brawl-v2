@@ -5,6 +5,8 @@ import { Engine } from '../engine/engine.js';
 import { FighterAI } from './ai.js';
 import { Input } from './input.js';
 import { GameRenderer, loadFighterArt, loadStage } from './render.js';
+import { NetClient } from '../net/client.js';
+import { RollbackSession, packInput } from '../net/rollback.js';
 
 const STAGES = [
   { id: 'neon-alley', name: 'NEON ALLEY' },
@@ -22,7 +24,7 @@ const renderer = new GameRenderer($('game'), sfx);
 const ai = [new FighterAI('normal'), new FighterAI('normal')];
 
 const state = {
-  mode: 'cpu', // cpu | local | watch
+  mode: 'cpu', // cpu | local | watch | online
   level: 'normal',
   pick: [FIGHTER_ORDER[0], FIGHTER_ORDER[1]],
   slot: 0,
@@ -31,6 +33,9 @@ const state = {
   raf: 0,
   acc: 0,
   last: 0,
+  net: null, // NetClient while in online mode
+  session: null, // RollbackSession during an online match
+  room: null, // { code, slot, peer, ready: [bool, bool] }
 };
 
 function show(id) {
@@ -61,7 +66,8 @@ function renderSelect() {
     tile.addEventListener('click', () => {
       sfx.play('ui');
       state.pick[state.slot] = id;
-      if (state.slot === 0) state.slot = 1;
+      if (state.mode === 'online') state.net.send({ t: 'pick', id });
+      else if (state.slot === 0) state.slot = 1;
       renderSelect();
     });
     grid.appendChild(tile);
@@ -72,16 +78,18 @@ function renderSelect() {
     $(`pick${i}-name`).textContent = F.name;
     $(`pick${i}-ult`).textContent = `ULTI 1: ${F.rushName} • ULTI 2: ${F.ultName}`;
   }
-  $('slot-hint').textContent = state.slot === 0 ? 'Pilih karakter P1' : state.mode === 'local' ? 'Pilih karakter P2' : 'Pilih lawan (CPU)';
+  $('slot-hint').textContent = state.mode === 'online' ? onlineHint() : state.slot === 0 ? 'Pilih karakter P1' : state.mode === 'local' ? 'Pilih karakter P2' : 'Pilih lawan (CPU)';
   const stages = $('stages');
   stages.innerHTML = '';
   for (const st of STAGES) {
     const b = document.createElement('button');
     b.className = `chip${st.id === state.stage ? ' on' : ''}`;
     b.textContent = st.name;
+    b.disabled = state.mode === 'online' && state.room?.slot !== 0;
     b.addEventListener('click', () => {
       sfx.play('ui');
       state.stage = st.id;
+      if (state.mode === 'online') state.net.send({ t: 'stage', id: st.id });
       renderSelect();
     });
     stages.appendChild(b);
@@ -90,9 +98,16 @@ function renderSelect() {
 
 function openSelect(mode) {
   state.mode = mode;
-  state.slot = 0;
-  $('select-title').textContent = mode === 'local' ? 'LOCAL 2P' : mode === 'watch' ? 'CPU vs CPU' : 'VS CPU';
-  $('level-row').classList.toggle('hidden', mode === 'local');
+  state.slot = mode === 'online' ? state.room.slot : 0;
+  $('select-title').textContent = mode === 'local' ? 'LOCAL 2P' : mode === 'watch' ? 'CPU vs CPU' : mode === 'online' ? `ONLINE • ROOM ${state.room.code}` : 'VS CPU';
+  $('level-row').classList.toggle('hidden', mode === 'local' || mode === 'online');
+  $('btn-swap').classList.toggle('hidden', mode === 'online');
+  $('btn-fight').textContent = mode === 'online' ? 'SIAP!' : 'FIGHT!';
+  if (mode === 'online') {
+    state.room.ready = [false, false];
+    state.net.send({ t: 'pick', id: state.pick[state.slot] });
+    if (state.room.slot === 0) state.net.send({ t: 'stage', id: state.stage });
+  }
   renderSelect();
   show('screen-select');
 }
@@ -110,6 +125,7 @@ async function startBattle() {
   ]);
   state.engine = new Engine(p1, p2);
   renderer.reset();
+  $('net-info').classList.toggle('hidden', state.mode !== 'online');
   input.twoPlayer = state.mode === 'local';
   input.clear();
   ai.forEach((a) => a.setLevel(state.level));
@@ -118,6 +134,7 @@ async function startBattle() {
   show('screen-battle');
   sfx.music('battle');
   renderer.handle(state.engine.consumeEvents(), state.engine);
+  state.session = state.mode === 'online' ? new RollbackSession(state.engine, state.room.slot, { delay: state.room.delay }) : null;
   const ff = Number(params.get('ff') || 0);
   if (ff > 0) {
     // Headless check: simulate N frames synchronously, render once, report in the title
@@ -138,7 +155,7 @@ async function startBattle() {
 
 function loop(now) {
   const eng = state.engine;
-  if (portrait.matches) {
+  if (portrait.matches && state.mode !== 'online') {
     // Blocked by the rotate screen: freeze the match until the phone is back in landscape
     state.last = now;
     state.raf = requestAnimationFrame(loop);
@@ -149,21 +166,167 @@ function loop(now) {
   const step = 1000 / TICK;
   while (state.acc >= step) {
     state.acc -= step;
+    if (state.session) {
+      onlineStep(eng);
+      continue;
+    }
     const p1 = state.mode === 'watch' ? ai[0].compute(eng, 0) : input.getP1();
     const p2 = state.mode === 'local' ? input.getP2() : ai[1].compute(eng, 1);
     eng.step(p1, p2);
     renderer.handle(eng.consumeEvents(), eng);
     renderer.tick(eng);
   }
+  // Fell behind the peer (tab was hidden, slow phone): run one extra frame to catch up
+  if (state.session && state.session.advantage() <= -2) onlineStep(eng);
+  if (state.session) showNetInfo();
   renderer.render(eng);
   if (params.get('auto')) document.title = `f${eng.frame} ${eng.phase} ${eng.fighters[0].hp}/${eng.fighters[1].hp} ${eng.fighters[0].state}/${eng.fighters[1].state}`;
   if (eng.phase === 'over' && eng.phaseFrame > 150 && $('result').classList.contains('hidden')) {
     const w = eng.winner;
     $('result-name').textContent = w < 0 ? 'DRAW!' : `${FIGHTERS[eng.fighters[w].id].name} WINS!`;
     if (w >= 0) $('result-img').src = `assets/fighters/${eng.fighters[w].id}/portrait.webp`;
+    $('btn-rematch').textContent = 'REMATCH';
+    $('btn-rematch').disabled = false;
     $('result').classList.remove('hidden');
   }
   state.raf = requestAnimationFrame(loop);
+}
+
+// --- online -------------------------------------------------------------------------------
+
+/** One online frame: send our input, roll back if the peer's inputs proved a prediction wrong. */
+function onlineStep(eng) {
+  const s = state.session;
+  if (s.shouldWait()) return;
+  const res = s.tick(packInput(input.getP1()));
+  if (!res) return; // waiting for the peer
+  state.net.send({ t: 'in', ...res.send });
+  for (const sum of s.takeOutbox()) state.net.send({ t: 'sum', ...sum });
+  renderer.handle(res.events, eng);
+  renderer.tick(eng);
+}
+
+function showNetInfo() {
+  const s = state.session;
+  const el = $('net-info');
+  const ping = Math.round(state.net.rtt);
+  const stalled = s.frame + 1 - s.remoteConfirmed > s.maxRollback;
+  el.textContent = s.desyncAt ? `DESYNC @${s.desyncAt}` : stalled ? `MENUNGGU LAWAN... ${ping}ms` : `PING ${ping}ms`;
+  el.classList.toggle('warn', Boolean(s.desyncAt) || stalled || ping > 150);
+}
+
+function onlineHint() {
+  const r = state.room;
+  if (!r?.peer) return 'Menunggu lawan masuk room...';
+  if (r.ready[r.slot]) return 'Kamu siap! Menunggu lawan...';
+  if (r.ready[1 - r.slot]) return 'Lawan sudah siap. Pilih karakter lalu tekan SIAP!';
+  return `Kamu ${r.slot === 0 ? 'P1 (kiri)' : 'P2 (kanan)'} • pilih karakter lalu tekan SIAP!` + (r.slot === 0 ? ' • kamu yang pilih stage' : '');
+}
+
+function onlineStatus(text, inRoom = false) {
+  $('online-status').textContent = text;
+  $('online-menu').classList.toggle('hidden', inRoom);
+  $('room-box').classList.toggle('hidden', !state.room || state.room.peer);
+}
+
+/** Back to the online lobby after the room ended (peer left, connection lost). */
+function backToLobby(text) {
+  cancelAnimationFrame(state.raf);
+  state.raf = 0;
+  state.session = null;
+  state.room = null;
+  state.mode = 'online';
+  show('screen-online');
+  onlineStatus(text);
+}
+
+async function openOnline(joinCode) {
+  state.mode = 'online';
+  state.room = null;
+  show('screen-online');
+  onlineStatus('Menghubungkan ke server...', true);
+  if (!state.net) {
+    state.net = new NetClient();
+    wireNet(state.net);
+  }
+  try {
+    await state.net.connect();
+  } catch {
+    onlineStatus('Server online tidak bisa dihubungi. Coba lagi nanti.', true);
+    return;
+  }
+  onlineStatus('Cari lawan acak, buat room, atau masukkan kode room teman.');
+  if (joinCode) state.net.send({ t: 'join', code: joinCode });
+}
+
+function leaveOnline() {
+  state.net?.send({ t: 'leave' });
+  state.net?.close();
+  state.net = null;
+  state.room = null;
+  state.session = null;
+}
+
+function wireNet(net) {
+  net.on('queue', () => onlineStatus('Mencari lawan... (biarkan layar ini terbuka)', true));
+  net.on('error', (m) => onlineStatus(m.msg));
+  net.on('room', (m) => {
+    state.room = { code: m.code, slot: m.slot, peer: false, ready: [false, false], delay: 2 };
+    onlineStatus('Bagikan kode ini ke temanmu. Menunggu lawan masuk...', true);
+    $('room-code').textContent = m.code;
+  });
+  net.on('peer', () => {
+    state.room.peer = true;
+    sfx.play('confirm');
+    openSelect('online');
+  });
+  net.on('pick', (m) => {
+    if (!state.room) return;
+    state.pick[m.slot] = m.id;
+    state.room.ready = [false, false];
+    if ($('screen-select').classList.contains('active')) renderSelect();
+  });
+  net.on('stage', (m) => {
+    state.stage = m.id;
+    if ($('screen-select').classList.contains('active')) renderSelect();
+  });
+  net.on('ready', (m) => {
+    if (!state.room) return;
+    state.room.ready[m.slot] = true;
+    if ($('screen-select').classList.contains('active')) renderSelect();
+  });
+  net.on('start', (m) => {
+    state.pick = [...m.picks];
+    state.stage = m.stage || STAGES[0].id;
+    state.room.delay = m.delay;
+    state.room.ready = [false, false];
+    startBattle();
+  });
+  net.on('in', (m) => state.session?.addRemoteInput(m.f, m.b, m.c, m.a));
+  net.on('sum', (m) => state.session?.addRemoteSum(m.f, m.h));
+  net.on('left', () => {
+    if (state.mode !== 'online') return;
+    if ($('screen-battle').classList.contains('active')) return endOnlineMatch('LAWAN KELUAR');
+    backToLobby('Lawan keluar dari room.');
+  });
+  net.on('closed', () => {
+    if (state.mode !== 'online' || state.net !== net) return;
+    state.net = null;
+    if ($('screen-battle').classList.contains('active')) return endOnlineMatch('KONEKSI TERPUTUS');
+    backToLobby('Koneksi ke server terputus.');
+  });
+}
+
+/** The match cannot continue: freeze it and offer the way back to the lobby. */
+function endOnlineMatch(text) {
+  cancelAnimationFrame(state.raf);
+  state.raf = 0;
+  state.session = null;
+  state.room = null;
+  $('result-name').textContent = text;
+  $('result-img').removeAttribute('src');
+  $('btn-rematch').disabled = true;
+  $('result').classList.remove('hidden');
 }
 
 // --- mobile: landscape only, no zoom -------------------------------------------------
@@ -230,10 +393,47 @@ function wire() {
   input.bindTouch($('stick'), $('knob'), $('pad'));
   guardViewport();
   $('btn-cpu').addEventListener('click', () => openSelect('cpu'));
+  $('btn-online').addEventListener('click', () => openOnline());
+  $('btn-quick').addEventListener('click', () => state.net?.send({ t: 'quick' }));
+  $('btn-create').addEventListener('click', () => state.net?.send({ t: 'create' }));
+  $('btn-join').addEventListener('click', () => {
+    const code = $('room-input').value.trim().toUpperCase();
+    if (code.length === 4) state.net?.send({ t: 'join', code });
+    else onlineStatus('Kode room terdiri dari 4 huruf/angka.');
+  });
+  $('room-input').addEventListener('keydown', (e) => e.key === 'Enter' && $('btn-join').click());
+  $('btn-share').addEventListener('click', async () => {
+    const url = `${location.origin}${location.pathname}?room=${state.room.code}`;
+    try {
+      if (navigator.share) await navigator.share({ title: 'Street Brawl', text: `Ayo mabar! Kode room: ${state.room.code}`, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        $('btn-share').textContent = 'LINK DISALIN!';
+      }
+    } catch {}
+  });
+  $('btn-online-back').addEventListener('click', () => {
+    if (state.room) {
+      state.net?.send({ t: 'leave' });
+      state.room = null;
+      onlineStatus('Cari lawan acak, buat room, atau masukkan kode room teman.');
+      return;
+    }
+    leaveOnline();
+    show('screen-title');
+  });
   $('btn-local').addEventListener('click', () => openSelect('local'));
   $('btn-watch').addEventListener('click', () => openSelect('watch'));
-  $('btn-select-back').addEventListener('click', () => show('screen-title'));
-  $('btn-fight').addEventListener('click', startBattle);
+  $('btn-select-back').addEventListener('click', () => {
+    if (state.mode !== 'online') return show('screen-title');
+    state.net?.send({ t: 'leave' });
+    backToLobby('Kamu keluar dari room.');
+  });
+  $('btn-fight').addEventListener('click', () => {
+    if (state.mode !== 'online') return startBattle();
+    sfx.play('confirm');
+    state.net.send({ t: 'ready' });
+  });
   $('btn-swap').addEventListener('click', () => {
     state.slot = 1 - state.slot;
     renderSelect();
@@ -244,13 +444,26 @@ function wire() {
       document.querySelectorAll('[data-level]').forEach((x) => x.classList.toggle('on', x === b));
     })
   );
-  $('btn-rematch').addEventListener('click', startBattle);
+  $('btn-rematch').addEventListener('click', () => {
+    if (state.mode !== 'online') return startBattle();
+    // Same fighters again: the match starts once the opponent also accepts
+    state.net?.send({ t: 'ready' });
+    $('btn-rematch').textContent = 'MENUNGGU LAWAN...';
+    $('btn-rematch').disabled = true;
+  });
   $('btn-reselect').addEventListener('click', () => {
     cancelAnimationFrame(state.raf);
+    state.raf = 0;
+    if (state.mode === 'online') {
+      state.session = null;
+      if (!state.room) return backToLobby('Cari lawan baru atau buat room.');
+    }
     openSelect(state.mode);
   });
   $('btn-quit').addEventListener('click', () => {
     cancelAnimationFrame(state.raf);
+    state.raf = 0;
+    if (state.mode === 'online') leaveOnline();
     show('screen-title');
   });
   document.addEventListener(
@@ -265,6 +478,12 @@ function wire() {
 
 wire();
 renderSelect();
+
+// ?debug exposes the game state for automated checks (e.g. two-browser netcode tests)
+if (params.has('debug')) window.sb = state;
+
+// ?room=ABCD (shared invite link) opens the online lobby and joins that room
+if (params.get('room')) openOnline(params.get('room').toUpperCase());
 
 // ?auto=rendy,owi,neon-alley jumps straight into a CPU vs CPU match (used for headless checks)
 if (params.get('auto')) {
