@@ -340,6 +340,7 @@ if (params.get('check')) {
     $('dialog').classList.add('hidden');
     startBrawl(true);
     const g = state.game;
+    g.hero.x = g.level.waves[0].at + 5; // start inside the first wave
     for (let i = 0; i < Number(frames); i++) {
       const inp = { ...emptyInput(), right: i % 90 < 50, l: i % 6 === 0, sp: i % 120 === 60, up: i % 200 === 100 };
       g.step(inp);
